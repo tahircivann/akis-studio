@@ -156,6 +156,19 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - Diyagram penceresine "Örnek · alanlar" eklendi: iki veri deposundan silme akışı, iç içe üç alan, beş etiketli bağlantı. 16:9 ve 9:16'da çakışma ya da alan sorunu yok.
 - Kare testi 84 kare: önceki 80 değişmedi, 4 yeni "alanlar" karesi eklendi. 69 birim testi ve tarayıcı uçtan uca testleri geçti.
 
+## S33 · Genel olay sözlüğü
+
+- İşaretlere beş genel olay eklendi: **odak** (düğüm çerçevelenir, diyagramın geri kalanı kararır, başlık olduğu gibi kalır), **veri akışı** (bir bağlantı boyunca, iki yönde de, isteğe bağlı etiketli parlak paket), **durum** (yavaş, hata, tamam ya da normal), **not** (düğümün üstüne iğnelenen kısa açıklama) ve **sayaç** (sağ üstte, yeni değere 0,6 saniyede yuvarlanan sayı).
+- Hepsi S06 işaretleriyle aynı zaman çizelgesinde ve aynı şemada duruyor. Her tür kendi alanlarını şemayla doğruluyor: veri akışı için başlangıç ve bitiş, durum için düğüm ve durum, sayaç için ad ve tam sayı değer. Eksik alanlı bir değişiklik kaydedilmiyor.
+- Ekrandaki durum olay listesinin ve zamanın saf fonksiyonu. Girdi sırası değişse de sonuç aynı kalıyor. Dondur işareti genel olayları da sonraki işarete kadar donduruyor.
+- Eski beş işaret aynen çalışıyor ve aynı zaman çizelgesinde genel olaylarla karışık durabiliyor. Karışık listede istek senaryosunun durumu, tek başına olduğu durumla birebir aynı; bunu test doğruluyor. İşaret penceresinde her eski işaretin genel karşılığı yazıyor. Eski projeler ve yedekler değişmeden açılıyor.
+- Kesme, bölme ve cümle düzeltme (S09) olayları işaretlerle aynı kurallarla kaydırıyor ya da kırpıyor. Olayın diğer alanları korunuyor.
+- Kısayollar: 6 Odak (sıradaki düğüm), 7 Veri akışı (sıradaki bağlantı), 8 Durum, 9 Not (odaktaki düğüme), 0 Sayaç (+1).
+- İşaret penceresinde her olayın düğüm, bağlantı, durum, metin ve değer alanları var. "Örnek · adım adım" düğmesi sahnenin kendi diyagramından düzenlenebilir bir anlatım üretiyor.
+- Olmayan bir düğüme ya da bağlantıya işaret eden olaylar okunurluk denetiminde bulgu olarak görünüyor. Not, sayaç ve akış metinleri gizlilik denetiminden geçiyor.
+- Düğüm durumlarına "✓ tamam" eklendi.
+- Kare testi 88 kare: önceki 84 değişmedi, 4 yeni "olaylar" karesi eklendi. 76 birim testi ve tarayıcı uçtan uca testleri geçti.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

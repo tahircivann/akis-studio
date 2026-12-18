@@ -153,6 +153,7 @@ export function checkProject(p: Project, extra: string) {
     const prefix = 'Sahne ' + (i + 1) + ' · '
     entries.push([prefix + 'Başlık', s.title], [prefix + 'Notlar', s.notes])
     for (const n of s.diagram?.nodes ?? []) entries.push([prefix + 'Diyagram', n.label])
+    for (const m of s.marks ?? []) if (m.text) entries.push([prefix + 'İşaret', m.text])
 
     for (const c of s.cues ?? []) {
       cues.push(c.text)

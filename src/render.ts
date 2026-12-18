@@ -16,8 +16,18 @@ import {
   edgeFont,
   groupBoxes,
   groupFont,
+  labelBoxes,
 } from './diagram.ts'
-import { backoffMarks, diagramState, type DiagramState, type Mark } from './marks.ts'
+import {
+  backoffMarks,
+  diagramState,
+  eventState,
+  hasEvents,
+  hasLegacy,
+  type DiagramState,
+  type EventState,
+  type Mark,
+} from './marks.ts'
 import { type Theme, theme } from './theme.ts'
 import {
   trafficEvents,
@@ -711,6 +721,156 @@ function label(scene: Scene, time: number) {
   const marks = sceneMarks(scene)
   return marks ? diagramState(marks, time).label : status(scene.kind, time)
 }
+// General narrator events change node states for as long as they hold.
+function withStates(d: Diagram, ev: EventState | null): Diagram {
+  if (!ev || !Object.keys(ev.states).length) return d
+  return {
+    ...d,
+    nodes: d.nodes.map((n) => {
+      const s = ev.states[n.id]
+      return !s ? n : { ...n, state: s === 'none' ? undefined : s }
+    }),
+  }
+}
+// Where a node's body sits, for the focus ring and notes.
+const bodyOf = (n: Node): P => [n[2], n[3] - 70 * n[4]]
+// Focus: the rest of the diagram dims and a dashed frame surrounds the node and its label.
+// The title band stays as it is.
+function focusLayer(
+  c: C,
+  ev: EventState,
+  at: Map<string, Node>,
+  t: Theme,
+  vertical: boolean,
+  tag?: { x: number; y: number; w: number; h: number },
+) {
+  const n = ev.focus && at.get(ev.focus.node)
+  if (!n) return
+  const s = n[4]
+  let x = n[2] - 175 * s - 18,
+    y = n[3] - 285 * s - 14,
+    r = x + 350 * s + 36,
+    b = y + 435 * s + 70
+  // The label joins the frame when it sits right under the node.
+  if (tag && tag.y < b + 40 && tag.y > n[3] - 40) {
+    x = Math.min(x, tag.x - 14)
+    r = Math.max(r, tag.x + tag.w + 14)
+    b = Math.max(b, tag.y + tag.h + 20)
+  }
+  const w = r - x,
+    h = b - y
+  const top = vertical ? 210 : 125
+  c.save()
+  c.globalAlpha = 0.55 * ev.focus!.alpha
+  c.fillStyle = t.bg
+  c.beginPath()
+  c.rect(-4000, top, 9600, 9600)
+  c.roundRect(x, y, w, h, 24)
+  c.fill('evenodd')
+  c.globalAlpha = ev.focus!.alpha
+  c.strokeStyle = t.info
+  c.lineWidth = 3
+  c.setLineDash([14, 10])
+  c.beginPath()
+  c.roundRect(x, y, w, h, 24)
+  c.stroke()
+  c.restore()
+}
+// Send: one bright packet travels the edge, with an optional tag beside it.
+function sendLayer(
+  c: C,
+  d: Diagram,
+  ev: EventState,
+  at: Map<string, Node>,
+  t: Theme,
+  vertical: boolean,
+) {
+  for (const s of ev.sends) {
+    const a = at.get(s.from),
+      b = at.get(s.to)
+    if (!a || !b) continue
+    const forward = d.edges.some((e) => e.from === s.from && e.to === s.to)
+    if (!forward && !d.edges.some((e) => e.from === s.to && e.to === s.from)) continue
+    const [x, y] = along(track(a, b, !forward), s.u)
+    const r = vertical ? 22 : 19
+    c.drawImage(sprite(t.info), x - r * 1.4, y - r * 1.4, r * 2.8, r * 2.8)
+    if (s.text) {
+      c.save()
+      c.font = '700 ' + (vertical ? 26 : 22) + 'px Inter'
+      c.textAlign = 'left'
+      c.textBaseline = 'middle'
+      const w = c.measureText(s.text).width + 20,
+        h = (vertical ? 26 : 22) + 14
+      c.fillStyle = t.panel
+      c.strokeStyle = t.info
+      c.lineWidth = 2
+      c.beginPath()
+      c.roundRect(x + r + 4, y - r - h, w, h, h / 2)
+      c.fill()
+      c.stroke()
+      c.fillStyle = t.label
+      c.fillText(s.text, x + r + 14, y - r - h / 2 + 1)
+      c.restore()
+    }
+  }
+}
+// Note: a callout pinned above the node, with a short pointer.
+function noteLayer(
+  c: C,
+  d: Diagram,
+  ev: EventState,
+  at: Map<string, Node>,
+  t: Theme,
+  vertical: boolean,
+) {
+  for (const note of ev.notes) {
+    const n = at.get(note.node)
+    if (!n) continue
+    const stated = d.nodes.find((k) => k.id === note.node)?.state
+    const size = vertical ? 28 : 24
+    const x = n[2],
+      y = n[3] - (stated ? 350 : 300) * n[4] - size
+    c.save()
+    c.globalAlpha = note.alpha
+    c.font = '600 ' + size + 'px Inter'
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    const w = Math.min(520, c.measureText(note.text).width) + 32,
+      h = size + 22
+    c.fillStyle = t.panel
+    c.strokeStyle = t.warn
+    c.lineWidth = 2
+    c.beginPath()
+    c.roundRect(x - w / 2, y - h / 2, w, h, 12)
+    c.moveTo(x - 10, y + h / 2)
+    c.lineTo(x, y + h / 2 + 12)
+    c.lineTo(x + 10, y + h / 2)
+    c.fill()
+    c.stroke()
+    c.fillStyle = t.label
+    c.fillText(note.text, x, y + 1, 520)
+    c.restore()
+  }
+}
+// A counter in the top-right corner, under the other tags.
+function counter(c: C, text: string, vertical: boolean, t: Theme, row: number) {
+  c.save()
+  c.font = '700 ' + (vertical ? 26 : 24) + 'px Inter'
+  c.textAlign = 'right'
+  const w = c.measureText(text).width + 32
+  const x = vertical ? 870 : 1560,
+    y = (vertical ? 24 : 70) + row * 52
+  c.fillStyle = t.panel
+  c.strokeStyle = t.info
+  c.lineWidth = 2
+  c.beginPath()
+  c.roundRect(x - w, y, w, 42, 12)
+  c.fill()
+  c.stroke()
+  c.fillStyle = t.label
+  c.fillText(text, x - 16, y + 30)
+  c.restore()
+}
 // Edge labels are horizontal pills on the middle of the edge. They are drawn each frame,
 // after the moving dots and packets, so a dot never covers the words.
 function edgePills(
@@ -1090,11 +1250,19 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       if (!thumb) subtitle(c, scene, time, vertical, look)
       return
     }
-    const d = diagramFor(scene)
+    const marks = sceneMarks(scene)
+    const events = marks && hasEvents(marks) ? eventState(marks, time) : null
+    const d = withStates(diagramFor(scene), events)
     const look = theme(scene.look)
     // A slow or failed node takes the theme's warning or failure colour.
     const hueOf = (n: DiagramNode) =>
-      n.state === 'fail' ? look.fail : n.state === 'slow' ? look.warn : palette[n.hue]
+      n.state === 'fail'
+        ? look.fail
+        : n.state === 'slow'
+          ? look.warn
+          : n.state === 'ok'
+            ? look.ok
+            : palette[n.hue]
     const flat: Node[] = d.nodes.map((n) => [n.item, hueOf(n), n.x, n.y, n.scale, n.label])
     const nodes: Node[] = vertical
       ? portraitLayout(d).map((v, i) => [flat[i][0], flat[i][1], v.x, v.y, v.scale, flat[i][5]])
@@ -1118,6 +1286,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       !!box,
       scene.look,
       scene.diagram ?? null,
+      events?.states ?? null,
     ])
     if (last !== key) {
       last = key
@@ -1240,12 +1409,11 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       c.translate(box[0], box[1])
       c.scale(box[2], box[2])
     }
-    const marks = sceneMarks(scene)
-    if (!thumb && marks && edges.length) {
+    if (!thumb && marks && hasLegacy(marks) && edges.length) {
       // Follow one route through stable nodes: the first edge and any edge that continues it.
       const route = edges.filter((e, i) => i === 0 || (e[0] === edges[i - 1][1] && !cut[i]))
       marked(c, route, diagramState(marks, time), look)
-    } else if (!thumb && !d.traffic?.length)
+    } else if (!thumb && !d.traffic?.length && !events)
       edges.forEach(([a, b], i) => {
         if (cut[i]) return
         link(c, a, b, time + i * 0.24)
@@ -1279,7 +1447,15 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       }
       c.globalAlpha = 1
     }
+    if (events?.focus && !thumb) {
+      const i = d.nodes.findIndex((n) => n.id === events.focus!.node)
+      const status = !!label(scene, time) || !!d.traffic?.length
+      focusLayer(c, events, at, look, vertical, labelBoxes(d, vertical, status)[i])
+    }
     if (!thumb) edgePills(c, d, edges, vertical, look)
+    // The narrated packet is the subject, so it passes over the edge labels.
+    if (events && !thumb) sendLayer(c, d, events, at, look, vertical)
+    if (events && !thumb) noteLayer(c, d, events, at, look, vertical)
     if (nodes.length < 2 && !thumb) {
       const x = 800 + Math.sin(time * 1.6) * 200
       glow(c, x, 405, 260, green, 0.07)
@@ -1297,6 +1473,18 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
           look,
           scene.sim ? 1 : 0,
         )
+      events?.counts
+        .slice(0, 3)
+        .forEach((k, i) =>
+          counter(
+            c,
+            k.label + ' · ' + k.shown.toLocaleString('tr-TR'),
+            vertical,
+            look,
+            i + (scene.sim ? 1 : 0) + (stride > 1 ? 1 : 0),
+          ),
+        )
+      if (events?.frozen && !hasLegacy(marks!)) tag(c, '❚❚ Donduruldu', vertical, look, 3)
       badge(c, scene, time, w / 2, vertical ? 275 : 739, look, traffic)
       subtitle(c, scene, time, vertical, look)
     }
