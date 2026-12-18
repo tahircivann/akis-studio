@@ -1693,3 +1693,67 @@ video {
 .dialogBody audio {
   width: 100%;
 }
+.recordGroup {
+  display: grid;
+  gap: 12px;
+  flex: 1;
+}
+.micMeter {
+  display: grid;
+  gap: 7px;
+}
+.micMeter > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--dim);
+}
+.micMeter span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.micMeter b {
+  font-weight: 550;
+  flex: none;
+}
+.micMeter [role='meter'] {
+  height: 6px;
+  background: linear-gradient(to right, #42b392 0%, var(--mint) 72%, #fcce5b 85%, #ff696f 98%);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.micMeter i {
+  height: 100%;
+  margin-left: auto;
+  display: block;
+  background: var(--line);
+}
+.voice .row {
+  flex-wrap: wrap;
+}
+.voice .row .listen {
+  min-height: 20px;
+}
+main > .warn {
+  flex-wrap: wrap;
+}
+@media (max-width: 380px) {
+  .voice .row {
+    gap: 3px;
+  }
+  .voice .row .listen {
+    font-size: 11px;
+  }
+  .recControls .record.stop {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .pair button,
+  dialog footer button {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}

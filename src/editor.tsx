@@ -1,5 +1,7 @@
 import { Undo2, Redo2, Captions } from 'lucide-react'
 import { capture, stopTracks, type Take } from './recording'
+import { Mic2 } from 'lucide-react'
+import { Meter, MicrophoneDialog, microphone } from './microphone'
 import { Space } from './recovery'
 import { Wave } from './wave'
 import { EditHistory } from './history'
@@ -306,7 +308,7 @@ export function Editor({
     wait(true)
     let stream: MediaStream | undefined
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream = await microphone()
       const r = new MediaRecorder(stream)
       recorder.current = r
       await capture(
@@ -355,19 +357,22 @@ export function Editor({
     )
   }
   const recordControls = (
-    <div className="recControls">
-      <button className="icon" title={paused ? 'Kayda devam et' : 'Kaydı duraklat'} onClick={pause}>
-        {paused ? <Play /> : <Pause />}
-      </button>
-      <button className="record stop" onClick={() => recorder.current?.stop()}>
-        <Square fill="currentColor" />
-        Kaydı durdur · {clock(rec ?? 0)}
-      </button>
-      {dialog !== 'read' && (
-        <button className="icon" title="Okuma ekranı" onClick={() => show('read')}>
-          <Expand />
+    <div className="recordGroup">
+      {recorder.current && <Meter stream={recorder.current.stream} paused={paused} />}
+      <div className="recControls">
+        <button className="icon" title={paused ? 'Kayda devam et' : 'Kaydı duraklat'} onClick={pause}>
+          {paused ? <Play /> : <Pause />}
         </button>
-      )}
+        <button className="record stop" onClick={() => recorder.current?.stop()}>
+          <Square fill="currentColor" />
+          Kaydı durdur · {clock(rec ?? 0)}
+        </button>
+        {dialog !== 'read' && (
+          <button className="icon" title="Okuma ekranı" onClick={() => show('read')}>
+            <Expand />
+          </button>
+        )}
+      </div>
     </div>
   )
   const notes = (
@@ -435,6 +440,7 @@ export function Editor({
       {err && (
         <p className="warn" role="alert">
           {err}
+          {retry && s.voice && <button onClick={() => show('mic')}>Yeniden dene</button>}
           <button className="icon" onClick={() => fail('')}>
             ×
           </button>
@@ -660,12 +666,33 @@ export function Editor({
             />
             <div className="row">
               {simple && s.voice ? (
-                <button className="listen" disabled={locked} onClick={() => toggle(false, start)}>
+                <button
+                  className="listen"
+                  disabled={locked}
+                  onClick={() => {
+                    if (playing) stop()
+                    else {
+                      muteAudio(false)
+                      toggle(false, start)
+                    }
+                  }}
+                >
                   <Play />
                   {playing ? 'Duraklat' : 'Kaydı dinle'}
                 </button>
               ) : (
-                <label>{simple ? 'Sahne kaydı' : 'Seslendirme'}</label>
+                <label>{rec !== null ? 'Kayıt' : s.voice ? 'Ses eklendi' : 'Seslendirme'}</label>
+              )}
+              {rec === null && (
+                <button
+                  className="listen"
+                  disabled={disabled || !!warn}
+                  onClick={() => show('mic')}
+                  title="Mikrofon seç ve prova yap"
+                >
+                  <Mic2 />
+                  Prova
+                </button>
               )}
               <Space />
             </div>
@@ -877,6 +904,13 @@ export function Editor({
             </button>
           </footer>
         </Dialog>
+      )}
+      {dialog === 'mic' && (
+        <MicrophoneDialog
+          close={close}
+          record={() => (s.voice ? show('replace') : record())}
+          upload={() => input.current?.click()}
+        />
       )}
       {dialog === 'replace' && (
         <Confirm
