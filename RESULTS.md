@@ -130,6 +130,22 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - Okunurluk denetimi düğüm etiketlerinin çakışmasını 16:9 ve 9:16'da yakalıyor. 17 hazır ayarda ve örnek diyagramda çakışma yok.
 - Kare testine "tüm parçalar" örneği eklendi: 76 kare. Önceki 72 kare değişmedi.
 
+## S23 · Olay motoru ve çok sayıda istek
+
+- Diyagrama `traffic` eklendi: rota, istek sayısı, başlangıç ve yayılma süresi, hata noktası ve oranı, yeniden deneme (bekleme her denemede ikiye katlanır, üstüne rastgele jitter). Her denemenin her isteği bir olay; ekrandaki durum olay listesinin ve zamanın saf bir fonksiyonu. Zamanlama tohumlu hash ile üretildiği için aynı tanım her seferinde aynı kareleri veriyor.
+- İstekler her renk için bir kez üretilen parlak nokta görselinin kopyalanmasıyla çiziliyor (Canvas2D'de örnekleme karşılığı). Aynı anda 300'den fazla istek görünecekse her n. istek çiziliyor ve ekranda "Örnekleme · her 4 istekten 1'i çiziliyor" yazıyor. Sayaçlar ("127/1000 başarılı · 839 yolda · 34 tekrar bekliyor") örneklemeden etkilenmiyor.
+- Anlatıcı işaretleri (S06) olduğu gibi çalışıyor; işaret testleri değişmeden geçti.
+- `npm run benchmark:traffic`, 1000 istekli 10 saniyelik sahne, Chromium 158 headless, bu bulut ortamı:
+
+| Ölçüm | Sonuç |
+|---|---|
+| 1920 × 1080 MP4 dışa aktarma, 300 kare | 2,5–2,7 sn · kare başına 8,2–9,1 ms |
+| Aynı sahne trafiksiz | kare başına 8,6 ms |
+| Renderer tek başına, 1080p ortalama / p95 | 0,4 / 0,6–0,8 ms |
+
+30 fps için kare başına bütçe 33 ms. Trafik dışa aktarma süresine ölçülebilir bir ek getirmedi. Renderer süresi yalnızca CPU tarafını ölçer, tarayıcı çizimi sonra yapabilir; asıl gösterge dışa aktarma süresidir. Ölçüm tek makinede, iki çalıştırmayla yapıldı.
+- Kare testi 80 kare: önceki 76 değişmedi, 4 yeni "1000 istek" karesi eklendi.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.
@@ -138,6 +154,7 @@ Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için
 npm test
 npm run build
 npm run test:frames
+npm run benchmark:traffic
 npm run e2e
 npm run test:shorts
 npm run test:audio

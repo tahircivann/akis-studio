@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RotateCcw, TriangleAlert, Smartphone, Tv, Check, Shapes } from 'lucide-react'
+import { RotateCcw, TriangleAlert, Smartphone, Tv, Check, Shapes, Zap } from 'lucide-react'
 import { type Scene, risk } from './model'
 import {
   type Diagram,
@@ -10,6 +10,7 @@ import {
   limits,
   palette,
   sample,
+  rush,
   states,
   stateNames,
 } from './diagram'
@@ -109,6 +110,12 @@ export function DiagramPanel({
           için alanı yazma.
         </p>
         <p>
+          <b>traffic</b> · çok sayıda istek: <code>route</code> düğüm kimlikleri, <code>count</code> en
+          çok {limits.packets}, <code>start</code> ve <code>spread</code> saniye, <code>hop</code> bir
+          bağlantıyı geçme süresi, isteğe bağlı <code>fail</code> ({'{'} at, share {'}'}) ve{' '}
+          <code>retry</code> ({'{'} after, jitter, max {'}'}). Bekleme her denemede ikiye katlanır.
+        </p>
+        <p>
           Kesik bağlantı için <code>"blocked": true</code>, soluk düğüm için <code>"faded": true</code>.
           Dikey yerleşim verilmezse yatay akış yukarıdan aşağıya çevrilir.
         </p>
@@ -126,6 +133,9 @@ export function DiagramPanel({
         )}
         <button onClick={() => write(JSON.stringify(sample(), null, 2))}>
           <Shapes /> Örnek · tüm parçalar
+        </button>
+        <button onClick={() => write(JSON.stringify(rush(), null, 2))}>
+          <Zap /> Örnek · 1000 istek
         </button>
         <span className="grow" />
         <button onClick={close}>Vazgeç</button>

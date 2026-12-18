@@ -21,7 +21,9 @@ export function audit(scenes: Scene[]): Finding[] {
         })
     }
     const status =
-      !!sceneMarks(s) || ['limit', 'throttled', 'retry', 'breaker', 'open'].includes(s.kind)
+      !!sceneMarks(s) ||
+      ['limit', 'throttled', 'retry', 'breaker', 'open'].includes(s.kind) ||
+      !!s.diagram?.traffic?.length
     // Node labels must not run into each other in either format, 360 px phones included.
     const d = diagramFor(s)
     for (const [aspect, pairs] of [
