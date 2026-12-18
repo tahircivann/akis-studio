@@ -1,7 +1,7 @@
 import { type Scene } from './model.ts'
 import { captionRows, lines, sceneMarks } from './render.ts'
 import { theme, lowContrast } from './theme.ts'
-import { diagramFor, labelOverlaps, groupIssues } from './diagram.ts'
+import { diagramFor, labelOverlaps, groupIssues, labelBoxes, listIssues, listBoxes } from './diagram.ts'
 import { eventIssues } from './marks.ts'
 
 export type Finding = { index: number; aspect: '16:9' | '9:16' | 'Stil'; text: string }
@@ -43,8 +43,31 @@ export function audit(scenes: Scene[]): Finding[] {
               .join(', ') +
             (pairs.length > 2 ? ' ve ' + (pairs.length - 2) + ' çift daha' : ''),
         })
+    // A subtitle must not cover a node label. The code panel moves the diagram, so skip it.
+    if (s.cues?.length && !s.code?.text.trim())
+      for (const vertical of [false, true]) {
+        const top = Math.min(...s.cues.map((c) => captionRows(c.text, vertical, t.captionScale).top))
+        const under = [
+          ...labelBoxes(d, vertical, status).slice(0, d.nodes.length),
+          ...listBoxes(d, vertical, status),
+        ].filter((b) => b.y + b.h > top + 6)
+        if (under.length)
+          out.push({
+            index,
+            aspect: vertical ? '9:16' : '16:9',
+            text:
+              'Altyazı düğüm etiketini ya da listeyi kapatıyor · ' +
+              under
+                .slice(0, 3)
+                .map((b) => b.label)
+                .join(', '),
+          })
+      }
     // Events that point at a missing node or edge would silently show nothing.
     for (const text of eventIssues(s.marks, d)) out.push({ index, aspect: 'Stil', text })
+    for (const vertical of [false, true])
+      for (const text of listIssues(d, vertical, status))
+        out.push({ index, aspect: vertical ? '9:16' : '16:9', text })
     for (const vertical of [false, true])
       for (const text of groupIssues(d, vertical, status))
         out.push({ index, aspect: vertical ? '9:16' : '16:9', text })

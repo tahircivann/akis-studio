@@ -17,6 +17,12 @@ import {
   groupBoxes,
   groupFont,
   labelBoxes,
+  nodeLabelBoxes,
+  listBoxes,
+  listState,
+  rowIcons,
+  type ListBox,
+  type RowState,
 } from './diagram.ts'
 import {
   backoffMarks,
@@ -743,6 +749,7 @@ function focusLayer(
   t: Theme,
   vertical: boolean,
   tag?: { x: number; y: number; w: number; h: number },
+  list?: { x: number; y: number; w: number; h: number },
 ) {
   const n = ev.focus && at.get(ev.focus.node)
   if (!n) return
@@ -756,6 +763,13 @@ function focusLayer(
     x = Math.min(x, tag.x - 14)
     r = Math.max(r, tag.x + tag.w + 14)
     b = Math.max(b, tag.y + tag.h + 20)
+  }
+  // So does the node's list.
+  if (list) {
+    x = Math.min(x, list.x - 12)
+    y = Math.min(y, list.y - 12)
+    r = Math.max(r, list.x + list.w + 12)
+    b = Math.max(b, list.y + list.h + 12)
   }
   const w = r - x,
     h = b - y
@@ -822,29 +836,60 @@ function noteLayer(
   at: Map<string, Node>,
   t: Theme,
   vertical: boolean,
+  status: boolean,
 ) {
+  const labels = nodeLabelBoxes(d, vertical, status)
+  // What a note must not cover: other nodes, their labels and their lists.
+  const blockers = [
+    ...labels.map((b, owner) => ({ ...b, owner })),
+    ...d.nodes.map((m, owner) => {
+      const p = at.get(m.id)!
+      return { x: p[2] - 150 * p[4], y: p[3] - 270 * p[4], w: 300 * p[4], h: 350 * p[4], owner }
+    }),
+    ...listBoxes(d, vertical, status).map((b) => ({ ...b, owner: b.node })),
+  ]
   for (const note of ev.notes) {
     const n = at.get(note.node)
     if (!n) continue
+    const own = d.nodes.findIndex((k) => k.id === note.node)
     const stated = d.nodes.find((k) => k.id === note.node)?.state
     const size = vertical ? 28 : 24
-    const x = n[2],
-      y = n[3] - (stated ? 350 : 300) * n[4] - size
+    const h0 = size + 22
+    // The note sits above the node, and above its state chip when it has one.
+    const top = stated ? n[3] - 290 * n[4] - (vertical ? 22 : 18) - 6 : n[3] - 270 * n[4]
+    const x = n[2]
+    let y = top - 12 - h0 / 2
+    c.font = '600 ' + size + 'px Inter'
+    const w0 = Math.min(520, c.measureText(note.text).width) + 32
+    // If the space above is taken by another node or its label, the note goes under its own label.
+    const hits = (yy: number) =>
+      blockers.some(
+        (b) =>
+          b.owner !== own &&
+          b.x < x + w0 / 2 &&
+          x - w0 / 2 < b.x + b.w &&
+          b.y < yy + h0 / 2 + 12 &&
+          yy - h0 / 2 < b.y + b.h,
+      )
+    const below = hits(y)
+    if (below) y = labels[own].y + labels[own].h + 16 + h0 / 2
     c.save()
     c.globalAlpha = note.alpha
     c.font = '600 ' + size + 'px Inter'
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     const w = Math.min(520, c.measureText(note.text).width) + 32,
-      h = size + 22
+      h = h0
     c.fillStyle = t.panel
     c.strokeStyle = t.warn
     c.lineWidth = 2
     c.beginPath()
     c.roundRect(x - w / 2, y - h / 2, w, h, 12)
-    c.moveTo(x - 10, y + h / 2)
-    c.lineTo(x, y + h / 2 + 12)
-    c.lineTo(x + 10, y + h / 2)
+    const edge = below ? y - h / 2 : y + h / 2,
+      tip = below ? -12 : 12
+    c.moveTo(x - 10, edge)
+    c.lineTo(x, edge + tip)
+    c.lineTo(x + 10, edge)
     c.fill()
     c.stroke()
     c.fillStyle = t.label
@@ -870,6 +915,85 @@ function counter(c: C, text: string, vertical: boolean, t: Theme, row: number) {
   c.fillStyle = t.label
   c.fillText(text, x - 16, y + 30)
   c.restore()
+}
+// Lists inside nodes: one row per table or step, with its state written out as a symbol.
+// A transaction frame holds rows that commit or roll back together.
+function listLayer(c: C, d: Diagram, boxes: ListBox[], ev: EventState | null, t: Theme) {
+  const tone: Record<RowState, string> = {
+    wait: t.label,
+    run: t.info,
+    done: t.ok,
+    fail: t.fail,
+    undo: t.warn,
+  }
+  for (const b of boxes) {
+    const n = d.nodes[b.node]
+    const l = n.list!
+    const rows = listState(l, ev?.steps[n.id] ?? [])
+    const { size, rowH } = b
+    c.save()
+    c.fillStyle = t.panel + 'f2'
+    c.strokeStyle = palette[n.hue] + 'aa'
+    c.lineWidth = 2
+    c.beginPath()
+    c.roundRect(b.x, b.y, b.w, b.h, 14)
+    c.fill()
+    c.stroke()
+    c.textBaseline = 'middle'
+    if (l.title) {
+      c.font = '700 ' + size + 'px Inter'
+      c.fillStyle = t.label
+      c.fillText(l.title, b.x + 16, b.y + 10 + size / 2 + 4, b.w - 32)
+    }
+    const rowY = (r: number) => b.y + 10 + b.head + r * rowH
+    if (l.tx) {
+      const part = rows.slice(l.tx.from - 1, l.tx.to)
+      const back = part.some((r) => r === 'undo' || r === 'fail')
+      const done = part.every((r) => r === 'done')
+      const color = back ? t.fail : done ? t.ok : t.info
+      const y0 = rowY(l.tx.from - 1) - 3,
+        y1 = rowY(l.tx.to) + 3
+      c.strokeStyle = color
+      c.lineWidth = 2
+      c.setLineDash([10, 7])
+      c.beginPath()
+      c.roundRect(b.x + 7, y0, b.w - 14, y1 - y0, 9)
+      c.stroke()
+      c.setLineDash([])
+      const text = back ? '↺ geri alındı' : done ? '✓ commit' : (l.tx.label ?? 'transaction')
+      c.font = '700 ' + Math.round(size * 0.72) + 'px Inter'
+      const tw = c.measureText(text).width + 16
+      const tx = b.x + b.w - 14 - tw,
+        ty = y0 - size * 0.36
+      c.fillStyle = t.panel
+      c.fillRect(tx, ty - size * 0.36, tw, size * 0.72)
+      c.fillStyle = color
+      c.fillText(text, tx + 8, ty + 1)
+    }
+    c.font = '600 ' + size + 'px Inter'
+    l.rows.forEach((text, r) => {
+      const state = rows[r]
+      const y = rowY(r) + rowH / 2
+      c.globalAlpha = state === 'wait' ? 0.62 : 1
+      c.fillStyle = tone[state]
+      c.fillText(rowIcons[state], b.x + 18, y + 1)
+      c.fillStyle = state === 'wait' || state === 'done' ? t.label : tone[state]
+      const x = b.x + 18 + size * 1.3
+      const max = b.w - (x - b.x) - 16
+      c.fillText(text, x, y + 1, max)
+      // A rolled-back row is struck through, so it does not read as done.
+      if (state === 'undo') {
+        const w = Math.min(max, c.measureText(text).width)
+        c.strokeStyle = tone.undo
+        c.lineWidth = 2
+        c.beginPath()
+        c.moveTo(x, y + 1)
+        c.lineTo(x + w, y + 1)
+        c.stroke()
+      }
+    })
+    c.restore()
+  }
 }
 // Edge labels are horizontal pills on the middle of the edge. They are drawn each frame,
 // after the moving dots and packets, so a dot never covers the words.
@@ -1447,15 +1571,25 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       }
       c.globalAlpha = 1
     }
+    const status = !!label(scene, time) || !!d.traffic?.length
+    const lists = d.nodes.some((n) => n.list) ? listBoxes(d, vertical, status) : []
+    if (lists.length) listLayer(c, d, lists, events, look)
     if (events?.focus && !thumb) {
       const i = d.nodes.findIndex((n) => n.id === events.focus!.node)
-      const status = !!label(scene, time) || !!d.traffic?.length
-      focusLayer(c, events, at, look, vertical, labelBoxes(d, vertical, status)[i])
+      focusLayer(
+        c,
+        events,
+        at,
+        look,
+        vertical,
+        labelBoxes(d, vertical, status)[i],
+        lists.find((b) => b.node === i),
+      )
     }
     if (!thumb) edgePills(c, d, edges, vertical, look)
     // The narrated packet is the subject, so it passes over the edge labels.
     if (events && !thumb) sendLayer(c, d, events, at, look, vertical)
-    if (events && !thumb) noteLayer(c, d, events, at, look, vertical)
+    if (events && !thumb) noteLayer(c, d, events, at, look, vertical, status)
     if (nodes.length < 2 && !thumb) {
       const x = 800 + Math.sin(time * 1.6) * 200
       glow(c, x, 405, 260, green, 0.07)

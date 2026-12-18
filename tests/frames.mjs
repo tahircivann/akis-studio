@@ -93,6 +93,18 @@ try {
         { id: 's', type: 'send', t: 2, from: 'manifest', to: 'tool', text: 'manifest' },
       ],
     })
+    // Lists and a transaction: four tables one by one, then a rolled-back transaction (S34).
+    const { ledger } = await import('/src/diagram.ts')
+    const { ledgerMarks } = await import('/src/marks.ts')
+    scenes.push({
+      id: 'ledger',
+      kind: 'flow',
+      seconds: 10,
+      notes: '',
+      title: 'İki depoda silme · üçüncü adımda hata',
+      diagram: ledger(),
+      marks: ledgerMarks(),
+    })
     const sheets = {},
       prints = {}
     for (const look of themeIds)

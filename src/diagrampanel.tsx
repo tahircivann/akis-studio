@@ -1,5 +1,15 @@
 import { useState } from 'react'
-import { RotateCcw, TriangleAlert, Smartphone, Tv, Check, Shapes, Zap, Boxes } from 'lucide-react'
+import {
+  RotateCcw,
+  TriangleAlert,
+  Smartphone,
+  Tv,
+  Check,
+  Shapes,
+  Zap,
+  Boxes,
+  ListChecks,
+} from 'lucide-react'
 import { type Scene, risk } from './model'
 import {
   type Diagram,
@@ -12,10 +22,13 @@ import {
   sample,
   rush,
   zones,
+  ledger,
+  rowNames,
   states,
   stateNames,
 } from './diagram'
 import { Dialog, Art } from './ui'
+import { ledgerMarks, type Mark } from './marks'
 
 // Reads the draft. Returns the diagram, or the first reason it cannot be used.
 export function readDraft(text: string, extra: string): { diagram?: Diagram; error: string } {
@@ -45,11 +58,16 @@ export function DiagramPanel({
   offset: number
   extra: string
   close: () => void
-  apply: (diagram: Diagram | undefined) => void
+  apply: (diagram: Diagram | undefined, marks?: Mark[]) => void
 }) {
   const [draft, write] = useState(() => JSON.stringify(diagramFor(scene), null, 2))
+  const [steps, withSteps] = useState(false)
   const { diagram, error } = readDraft(draft, extra)
-  const shown = { ...scene, diagram: diagram ?? scene.diagram }
+  const shown = {
+    ...scene,
+    diagram: diagram ?? scene.diagram,
+    marks: steps && !scene.marks?.length ? ledgerMarks() : scene.marks,
+  }
   const saved = JSON.stringify(scene.diagram ?? null) === JSON.stringify(diagram ?? null)
   return (
     <Dialog title={'Diyagram · ' + scene.title} close={close} wide>
@@ -122,6 +140,12 @@ export function DiagramPanel({
           <code>"label"</code> ile en çok {limits.edgeLabel} karakterlik not yazılır.
         </p>
         <p>
+          <b>list</b> · düğüm içinde en çok 12 satır: <code>rows</code>, isteğe bağlı <code>title</code>
+          , <code>side</code> (right, left, below) ve birlikte geri alınan satırlar için <code>tx</code>{' '}
+          ({'{'} from, to, label {'}'}). Satırlar İşaretler'deki Adım olayıyla ilerler:{' '}
+          {Object.values(rowNames).join(', ')}.
+        </p>
+        <p>
           Kesik bağlantı için <code>"blocked": true</code>, soluk düğüm için <code>"faded": true</code>.
           Dikey yerleşim verilmezse yatay akış yukarıdan aşağıya çevrilir.
         </p>
@@ -146,13 +170,22 @@ export function DiagramPanel({
         <button onClick={() => write(JSON.stringify(zones(), null, 2))}>
           <Boxes /> Örnek · alanlar
         </button>
+        <button
+          onClick={() => {
+            write(JSON.stringify(ledger(), null, 2))
+            withSteps(true)
+          }}
+        >
+          <ListChecks /> Örnek · transaction
+        </button>
         <span className="grow" />
         <button onClick={close}>Vazgeç</button>
         <button
           className="primary"
           disabled={!!error || saved}
           onClick={() => {
-            apply(diagram)
+            // The transaction example also brings its step events, unless the scene has marks.
+            apply(diagram, steps && !scene.marks?.length ? ledgerMarks() : undefined)
             close()
           }}
         >

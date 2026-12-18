@@ -193,6 +193,21 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - YAML kodu yalnızca gerektiğinde yükleniyor. Ana paket 12 KB büyüdü, ayrı YAML parçası 104 KB.
 - 83 birim testi ve kare testi (88 kare, değişmedi) geçti. Tarayıcı uçtan uca, demo, gizlilik ve Shorts testleri de geçti; bunlar yedek alıp geri açmayı da kapsıyor.
 
+## S34 · Sıralı liste ve transaction kutusu
+
+- Bir düğüme sıralı bir liste eklenebiliyor: başlık, en fazla 12 satır ve yer (sağ, sol ya da alt). Yer verilmezse boş taraf seçiliyor; 9:16'da liste düğümün altına geçiyor.
+- Satır durumları: ○ bekliyor, … sürüyor, ✓ bitti, ✕ hata, ↺ geri alındı. Durumu ikonla ve renkle gösteriliyor, yalnızca renge bağlı değil.
+- Satırların bir bölümü (ya da hepsi) kesik çizgili bir transaction çerçevesine alınabiliyor. Çerçevenin içinde bir satır hata verirse, önceden biten satırlar kendiliğinden "↺ geri alındı" olup üstü çiziliyor ve çerçevenin etiketi geri alındı oluyor. Hepsi bitince etiket "✓ commit" oluyor.
+- Yeni olay türü **adım** (☰, YAML'da `step: düğüm, satır, durum`). Kısayolla eklenen adım çalışan satırı bitiriyor ya da sıradaki satırı başlatıyor. Olmayan liste ya da satır okunurluk denetiminde bulgu olarak görünüyor. "Örnek · adım adım" artık listeleri de satır satır yürütüyor.
+- Diyagram penceresinde "Örnek · transaction" düğmesi var: iki depo, biri tablo tablo, öteki tek transaction içinde siliniyor; üçüncü satırda hata ve geri alma. Örnek olaylarıyla birlikte geliyor.
+- Okunurluk denetimi listenin kareden taşmasını, başka bir düğümün üstüne binmesini ve sığmayan satırları buluyor. Odak çerçevesi listeyi de içine alıyor. Gruplar üyelerinin listelerini kapsıyor.
+- Genel adlarla örnek bir silme aracı videosu (8 sahne, 77 saniye) hazırlanırken çıkan hatalar düzeltildi:
+  - not, durum etiketinin ve komşu etiketlerin üstüne biniyordu; artık boş yere, gerekirse etiketin altına yerleşiyor;
+  - altyazının kapattığı düğüm etiketi ve liste denetlenmiyordu; artık bulgu olarak görünüyor;
+  - aynı saniyedeki olayların sırası rastgele kimliklere bağlıydı; YAML'dan gelen olaylar artık dosyadaki sırayı koruyor;
+  - hazır 9:16 yerleşimi, aynı sayıda düğümü olan her özel diyagrama da uygulanıyordu (S21'den beri); artık yalnızca hazır diyagramlarda uygulanıyor.
+- Kare testi 92 kare: önceki 88 değişmedi, 4 yeni "transaction" karesi eklendi. 89 birim testi ve tarayıcı uçtan uca testleri geçti.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

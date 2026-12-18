@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { Document, LineCounter, parseDocument, isMap, isSeq, type Node as YNode } from 'yaml'
-import { type Project, uid } from './model.ts'
+import { type Project } from './model.ts'
 import { projectSchema, assemble } from './projectschema.ts'
 import { type Mark, eventIssues } from './marks.ts'
 import { diagramFor, diagramSchema } from './diagram.ts'
@@ -41,6 +41,8 @@ function shortMark(m: Mark): Record<string, unknown> {
       return { t, note: m.node, text: m.text ?? '' }
     case 'count':
       return { t, count: m.text, value: m.value }
+    case 'step':
+      return { t, step: m.node, row: m.row, is: m.state }
     default:
       return { t, type: m.type }
   }
@@ -106,7 +108,17 @@ export function toYaml(p: Project): { text: string; media: Media } {
   // Short rows stay on one line: events, cues, nodes, edges, groups, positions.
   const flow = (path: (string | number)[]) => {
     const n = doc.getIn(path, true)
-    if (isSeq(n)) for (const item of n.items) if (isMap(item)) item.flow = true
+    if (!isSeq(n)) return
+    for (const item of n.items)
+      if (isMap(item)) {
+        // A node with a list stays multi-line; its rows go on one line each.
+        if (item.has('list')) {
+          const rows = item.getIn(['list', 'rows'], true)
+          if (isSeq(rows)) rows.flow = false
+          const tx = item.getIn(['list', 'tx'], true)
+          if (isMap(tx)) tx.flow = true
+        } else item.flow = true
+      }
   }
   scenes.forEach((s, i) => {
     for (const key of ['events', 'cues']) flow(['scenes', i, key])
@@ -115,7 +127,7 @@ export function toYaml(p: Project): { text: string; media: Media } {
   })
   const head =
     '# Akış Studio projesi. Ses ve demo dosyaları adla gösterilir.\n' +
-    '# Olaylar: focus, send: a -> b, state + is, note + text, count + value.\n'
+    '# Olaylar: focus, send: a -> b, state + is, note + text, count + value, step + row + is.\n'
   return { text: head + doc.toString({ lineWidth: 0 }), media }
 }
 
@@ -128,9 +140,10 @@ type Raw = Record<string, unknown>
 const isObj = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Array.isArray(v)
 
 // Short event forms → marks. The index of every event is kept, so errors point at its line.
-function longMark(e: unknown, bad: (text: string) => void): unknown {
+// Made-up ids follow the file order, so events at the same moment keep the order they were written in.
+function longMark(e: unknown, j: number, bad: (text: string) => void): unknown {
   if (!isObj(e)) return e
-  const base = { id: typeof e.id === 'string' ? e.id : uid().slice(0, 8), t: e.t }
+  const base = { id: typeof e.id === 'string' ? e.id : 'y' + String(j).padStart(3, '0'), t: e.t }
   if ('type' in e) return { ...e, ...base }
   if ('focus' in e) return clean({ ...base, type: 'focus', node: e.focus || undefined })
   if ('send' in e) {
@@ -141,7 +154,9 @@ function longMark(e: unknown, bad: (text: string) => void): unknown {
   if ('state' in e) return clean({ ...base, type: 'state', node: e.state, state: e.is ?? 'ok' })
   if ('note' in e) return clean({ ...base, type: 'note', node: e.note, text: e.text ?? '' })
   if ('count' in e) return clean({ ...base, type: 'count', text: e.count, value: e.value })
-  bad('Olay türü anlaşılamadı: focus, send, state, note, count ya da type yaz')
+  if ('step' in e)
+    return clean({ ...base, type: 'step', node: e.step, row: e.row, state: e.is ?? 'done' })
+  bad('Olay türü anlaşılamadı: focus, send, state, note, count, step ya da type yaz')
   return { ...e, ...base }
 }
 // Diagram shortcuts: "a -> b" edges and default part, colour and size for nodes.
@@ -199,7 +214,7 @@ export function fromYaml(
     if (!isObj(s)) return s
     const at = ['scenes', i]
     const events = Array.isArray(s.events)
-      ? s.events.map((e, j) => longMark(e, (text) => add([...at, 'events', j], text)))
+      ? s.events.map((e, j) => longMark(e, j, (text) => add([...at, 'events', j], text)))
       : undefined
     const out: Raw = { notes: '', ...s, marks: events ?? s.marks }
     delete out.events

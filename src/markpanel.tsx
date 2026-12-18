@@ -17,7 +17,7 @@ import {
   walkthrough,
   sortMarks,
 } from './marks'
-import { diagramFor } from './diagram'
+import { diagramFor, rowNames, type RowState } from './diagram'
 import { sceneMarks } from './render'
 import { decode } from './media'
 import { Dialog, Select } from './ui'
@@ -40,6 +40,7 @@ export function MarkPanel({
   const preset = !scene.marks?.length && sceneMarks(scene)
   const d = diagramFor(scene)
   const names = Object.fromEntries(d.nodes.map((n) => [n.id, n.label]))
+  const lists = Object.fromEntries(d.nodes.filter((n) => n.list).map((n) => [n.id, n.list!.rows]))
   const routes: Record<string, string> = {}
   for (const e of d.edges) {
     routes[e.from + '>' + e.to] = names[e.from] + ' → ' + names[e.to]
@@ -107,7 +108,7 @@ export function MarkPanel({
               options={markTypes}
               onChange={(type) => retype(m, type as MarkType)}
             />
-            <Fields m={m} names={names} routes={routes} set={(v, g) => set(m.id, v, g)} />
+            <Fields m={m} names={names} routes={routes} lists={lists} set={(v, g) => set(m.id, v, g)} />
             <input
               aria-label="İşaret zamanı (sn)"
               type="number"
@@ -231,6 +232,7 @@ function Strip({
   )
 }
 const glyph: Partial<Record<MarkType, string>> = {
+  step: '☰',
   focus: '◎',
   send: '→',
   state: '●',
@@ -242,11 +244,13 @@ function Fields({
   m,
   names,
   routes,
+  lists,
   set,
 }: {
   m: Mark
   names: Record<string, string>
   routes: Record<string, string>
+  lists: Record<string, string[]>
   set: (v: Partial<Mark>, group?: string) => void
 }) {
   if (!isEvent(m.type)) return <span className="markFields" />
@@ -259,6 +263,30 @@ function Fields({
           options={m.type === 'focus' ? { '': 'Odağı kaldır', ...names } : names}
           onChange={(node) => set({ node: node || undefined })}
         />
+      )}
+      {m.type === 'step' && (
+        <>
+          <Select
+            label="Liste"
+            value={m.node ?? ''}
+            options={Object.fromEntries(Object.keys(lists).map((id) => [id, names[id]]))}
+            onChange={(node) => set({ node, row: 1 })}
+          />
+          <Select
+            label="Satır"
+            value={String(m.row ?? 1)}
+            options={Object.fromEntries(
+              (lists[m.node ?? ''] ?? []).map((r, i) => [String(i + 1), i + 1 + '. ' + r]),
+            )}
+            onChange={(row) => set({ row: +row })}
+          />
+          <Select
+            label="Satır durumu"
+            value={m.state ?? 'run'}
+            options={rowNames}
+            onChange={(state) => set({ state: state as RowState })}
+          />
+        </>
       )}
       {m.type === 'send' && (
         <Select

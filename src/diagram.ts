@@ -66,6 +66,39 @@ export const limits = {
 }
 const id = z.string().regex(/^[a-z0-9_-]{1,24}$/)
 const placed = { x: z.number().min(0).max(1600), y: z.number().min(0).max(900) }
+// A list inside a node, such as tables or steps. Rows move on with step events (marks.ts).
+export const rowStates = ['wait', 'run', 'done', 'fail', 'undo'] as const
+export type RowState = (typeof rowStates)[number]
+export const rowNames: Record<RowState, string> = {
+  wait: '○ bekliyor',
+  run: '… sürüyor',
+  done: '✓ bitti',
+  fail: '✕ hata',
+  undo: '↺ geri alındı',
+}
+export const rowIcons: Record<RowState, string> = {
+  wait: '○',
+  run: '…',
+  done: '✓',
+  fail: '✕',
+  undo: '↺',
+}
+const rowNo = z.number().int().min(1).max(12)
+export const listSchema = z
+  .object({
+    title: z.string().trim().min(1).max(28).optional(),
+    rows: z.array(z.string().trim().min(1).max(32)).min(1).max(12),
+    // Rows from..to (1-based) commit together: an error inside rolls all of them back.
+    tx: z
+      .object({ from: rowNo, to: rowNo, label: z.string().trim().min(1).max(28).optional() })
+      .optional(),
+    side: z.enum(['right', 'left', 'below']).optional(),
+  })
+  .superRefine((l, ctx) => {
+    if (l.tx && (l.tx.from > l.tx.to || l.tx.to > l.rows.length))
+      ctx.addIssue({ code: 'custom', message: 'Transaction satırları listenin içinde olmalı' })
+  })
+export type List = z.infer<typeof listSchema>
 export const nodeSchema = z.object({
   id,
   item: z.enum(items),
@@ -75,6 +108,7 @@ export const nodeSchema = z.object({
   label: z.string().trim().min(1).max(limits.label),
   faded: z.boolean().optional(),
   state: z.enum(states).optional(),
+  list: listSchema.optional(),
 })
 export const edgeSchema = z.object({
   from: id,
@@ -329,12 +363,16 @@ const tuned: Record<number, [number, number, number][]> = {
 }
 // Area between the title and the status badge and captions in the 900 × 1600 frame.
 export const portraitArea = { left: 150, right: 750, top: 400, bottom: 1230 }
-export const tunedPortrait = (d: Diagram) => !d.portrait && !!tuned[d.nodes.length]
+// Only the preset diagrams themselves use the tuned positions; an own diagram with the same
+// number of nodes keeps its own layout, turned by a quarter.
+const presetShapes = new Set(Object.values(rows).map((r) => r.map((v) => v[2] + ',' + v[3]).join(' ')))
+const presetShape = (d: Diagram) => presetShapes.has(d.nodes.map((n) => n.x + ',' + n.y).join(' '))
+export const tunedPortrait = (d: Diagram) => !d.portrait && !!tuned[d.nodes.length] && presetShape(d)
 export function portraitLayout(d: Diagram): { x: number; y: number; scale: number }[] {
   if (d.portrait) return d.portrait
   const n = d.nodes.length
   if (!n) return []
-  if (tuned[n]) return tuned[n].map(([x, y, scale]) => ({ x, y, scale }))
+  if (tunedPortrait(d)) return tuned[n].map(([x, y, scale]) => ({ x, y, scale }))
   // Turn the landscape flow by a quarter: left to right becomes top to bottom.
   const xs = d.nodes.map((v) => v.x),
     ys = d.nodes.map((v) => v.y)
@@ -428,7 +466,96 @@ export function edgeLabelBoxes(d: Diagram, vertical: boolean, status = false): B
     return [{ ...b, x: b.x - 12, y: b.y - 6, w: b.w + 24, h: b.h + 12 }]
   })
 }
+export type ListBox = Box & { node: number; size: number; rowH: number; head: number; side: string }
+export const listFont = (vertical: boolean) => (vertical ? 28 : 22)
+// Where each node's list panel sits: beside the node in 16:9, under its label in 9:16.
+export function listBoxes(d: Diagram, vertical: boolean, status = false): ListBox[] {
+  const at = positions(d, vertical, status)
+  const labels = nodeLabelBoxes(d, vertical, status)
+  const size = listFont(vertical)
+  const rowH = Math.round(size * (vertical ? 1.5 : 1.4))
+  const index = new Map(d.nodes.map((n, i) => [n.id, i]))
+  const out: ListBox[] = []
+  d.nodes.forEach((n, i) => {
+    const l = n.list
+    if (!l) return
+    const p = at[i]
+    // Room for the title, and for the transaction tag that sits on the frame's top edge.
+    const head = (l.title ? size + 16 : 0) + (l.tx?.from === 1 ? Math.round(size * 0.6) : 0)
+    const longest = Math.max(...l.rows.map((r) => r.length), l.title?.length ?? 0)
+    const w = Math.round(
+      Math.min(vertical ? 560 : 480, Math.max(220, longest * size * 0.56 + size * 1.6 + 36)),
+    )
+    const h = head + l.rows.length * rowH + 20
+    const half = Math.max(150 * p.scale, labels[i].w / 2)
+    // Beside the node on the side with no neighbours, so edges do not run through the list.
+    const near = d.edges.flatMap((e) =>
+      e.from === n.id ? [at[index.get(e.to)!]] : e.to === n.id ? [at[index.get(e.from)!]] : [],
+    )
+    const free = (sign: number) => !near.some((q) => Math.sign(q.x - p.x) === sign)
+    const side =
+      l.side ??
+      (vertical ? 'below' : free(1) && p.x < 1150 ? 'right' : free(-1) && p.x > 450 ? 'left' : 'below')
+    const top = p.y - 270 * p.scale
+    const box =
+      side === 'below'
+        ? { x: p.x - w / 2, y: labels[i].y + labels[i].h + 18 }
+        : side === 'right'
+          ? { x: p.x + half + 28, y: top }
+          : { x: p.x - half - 28 - w, y: top }
+    out.push({ label: n.label + ' · liste', ...box, w, h, node: i, size, rowH, head, side })
+  })
+  return out
+}
+// Row states from step events. An error inside the transaction rolls back its finished rows;
+// rows outside it keep their state.
+export function listState(l: List, steps: { row: number; state: RowState }[]): RowState[] {
+  const rows: RowState[] = l.rows.map(() => 'wait')
+  for (const s of steps) {
+    if (s.row < 1 || s.row > rows.length) continue
+    rows[s.row - 1] = s.state
+    const tx = l.tx
+    if (s.state === 'fail' && tx && s.row >= tx.from && s.row <= tx.to)
+      for (let r = tx.from; r <= tx.to; r++)
+        if (r !== s.row && (rows[r - 1] === 'done' || rows[r - 1] === 'run')) rows[r - 1] = 'undo'
+  }
+  return rows
+}
+// Lists that leave the frame, cover another node or cut their rows short.
+export function listIssues(d: Diagram, vertical: boolean, status = false): string[] {
+  const [W, H] = vertical ? [900, 1600] : [1600, 900]
+  const at = positions(d, vertical, status)
+  const out: string[] = []
+  for (const b of listBoxes(d, vertical, status)) {
+    const n = d.nodes[b.node]
+    if (b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H)
+      out.push('"' + n.label + '" listesi karenin dışına taşıyor')
+    d.nodes.forEach((m, j) => {
+      if (j === b.node) return
+      const p = at[j]
+      const body = {
+        x: p.x - 150 * p.scale,
+        y: p.y - 270 * p.scale,
+        w: 300 * p.scale,
+        h: 350 * p.scale,
+      }
+      if (body.x < b.x + b.w && b.x < body.x + body.w && body.y < b.y + b.h && b.y < body.y + body.h)
+        out.push('"' + n.label + '" listesi "' + m.label + '" düğümünün üstüne biniyor')
+    })
+    const room = b.w - b.size * 1.6 - 36
+    const cut = n.list!.rows.filter((r) => r.length * b.size * 0.56 > room + 1)
+    if (cut.length) out.push('"' + n.label + '" listesinde satır sığmıyor · ' + cut[0])
+  }
+  return out
+}
 export function labelBoxes(d: Diagram, vertical: boolean, status = false): Box[] {
+  return [
+    ...nodeLabelBoxes(d, vertical, status),
+    ...edgeLabelBoxes(d, vertical, status),
+    ...listBoxes(d, vertical, status),
+  ]
+}
+export function nodeLabelBoxes(d: Diagram, vertical: boolean, status = false): Box[] {
   const at = positions(d, vertical, status)
   const tuned = vertical && tunedPortrait(d)
   const nodes = d.nodes.map((n, i) => {
@@ -439,7 +566,7 @@ export function labelBoxes(d: Diagram, vertical: boolean, status = false): Box[]
     if (d.nodes.length === 4 && i >= 2) return textBox(n.label, p.x, p.y + 135, 37, 300)
     return textBox(n.label, p.x < 450 ? 661 : 226, p.y - 32, 37, 340)
   })
-  return [...nodes, ...edgeLabelBoxes(d, vertical, status)]
+  return nodes
 }
 
 export type GroupBox = Box & { id: string; hue: Hue; depth: number }
@@ -450,6 +577,7 @@ export function groupBoxes(d: Diagram, vertical: boolean, status = false): Group
   if (!groups.length) return []
   const at = positions(d, vertical, status)
   const labels = labelBoxes(d, vertical, status)
+  const lists = listBoxes(d, vertical, status)
   const index = new Map(d.nodes.map((n, i) => [n.id, i]))
   const pad = 22,
     head = groupFont(vertical) + 22
@@ -481,6 +609,8 @@ export function groupBoxes(d: Diagram, vertical: boolean, status = false): Group
         h: (top + 80) * scale,
       })
       parts.push(labels[i])
+      const list = lists.find((b) => b.node === i)
+      if (list) parts.push(list)
     }
     for (const c of groups) if (c.parent === g.id) parts.push(build(c))
     const u = union(parts)
@@ -646,5 +776,65 @@ export function zones(): Diagram {
       { x: 190, y: 1130, scale: 0.42 },
     ],
     camera: { breathe: true },
+  }
+}
+
+// Two stores, two ways to delete: four warehouse tables one by one, nine database tables in one
+// transaction. Steps are in marks.ts ledgerMarks; the third database table fails.
+export function ledger(): Diagram {
+  return {
+    v: 1,
+    nodes: [
+      { id: 'tool', item: 'worker', hue: 'green', x: 270, y: 470, scale: 0.55, label: 'Silme aracı' },
+      {
+        id: 'warehouse',
+        item: 'data',
+        hue: 'purple',
+        x: 760,
+        y: 250,
+        scale: 0.5,
+        label: 'Analitik depo',
+        list: {
+          title: 'Tablo tablo',
+          rows: ['olaylar', 'oturumlar', 'özellik_anlık', 'günlük_özet'],
+          side: 'right',
+        },
+      },
+      {
+        id: 'db',
+        item: 'data',
+        hue: 'green',
+        x: 760,
+        y: 560,
+        scale: 0.5,
+        label: 'Veritabanı',
+        list: {
+          title: 'Tek transaction',
+          rows: [
+            'kullanıcı_özellik',
+            'özellik_geçmişi',
+            'segment_üyeliği',
+            'tercih',
+            'bildirim_ayarı',
+            'etiket',
+            'not',
+            'dışa_aktarım',
+            'denetim_izi',
+          ],
+          tx: { from: 1, to: 9, label: 'BEGIN … COMMIT' },
+          side: 'right',
+        },
+      },
+    ],
+    edges: [
+      { from: 'tool', to: 'warehouse', label: 'DELETE' },
+      { from: 'tool', to: 'db', label: 'DELETE' },
+    ],
+    // In 9:16 the tool sits between the stores, so both edges run straight past the lists.
+    portrait: [
+      { x: 190, y: 720, scale: 0.4 },
+      { x: 190, y: 420, scale: 0.4 },
+      { x: 190, y: 1010, scale: 0.4 },
+    ],
   }
 }

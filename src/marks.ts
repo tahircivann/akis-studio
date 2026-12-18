@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { rowStates, type RowState } from './diagram.ts'
 
 // Narrator cues for the diagram, in seconds from the start of the scene.
 // The first five tell the built-in request story; the last five are general events that
@@ -16,6 +17,7 @@ export const eventTypes = {
   state: 'Durum',
   note: 'Not',
   count: 'Sayaç',
+  step: 'Adım',
 } as const
 export const markTypes = { ...legacyTypes, ...eventTypes } as const
 export type MarkType = keyof typeof markTypes
@@ -54,7 +56,15 @@ export const markSchema = z
     // send: the edge, in either direction.
     from: id.optional(),
     to: id.optional(),
-    state: z.enum(Object.keys(eventStates) as [EventStateName, ...EventStateName[]]).optional(),
+    // state: a node state; step: a list row state (diagram.ts rowStates).
+    state: z
+      .enum([...new Set([...Object.keys(eventStates), ...rowStates])] as unknown as [
+        EventStateName | RowState,
+        ...(EventStateName | RowState)[],
+      ])
+      .optional(),
+    // step: the list row, counted from 1.
+    row: z.number().int().min(1).max(12).optional(),
     // note: the pinned text; send: a short tag on the moving dot; count: the counter's name.
     text: z.string().max(40).optional(),
     value: z.number().int().min(-1e9).max(1e9).optional(),
@@ -62,7 +72,13 @@ export const markSchema = z
   .superRefine((m, ctx) => {
     const need = (ok: boolean, message: string) => ok || ctx.addIssue({ code: 'custom', message })
     if (m.type === 'send') need(!!m.from && !!m.to, 'Veri akışı için başlangıç ve bitiş düğümü gerekli')
-    if (m.type === 'state') need(!!m.node && !!m.state, 'Durum için düğüm ve durum gerekli')
+    if (m.type === 'state')
+      need(!!m.node && !!m.state && m.state in eventStates, 'Durum için düğüm ve durum gerekli')
+    if (m.type === 'step')
+      need(
+        !!m.node && !!m.row && rowStates.includes(m.state as RowState),
+        'Adım için düğüm, satır ve satır durumu gerekli',
+      )
     if (m.type === 'note') need(!!m.node, 'Not için düğüm gerekli')
     if (m.type === 'count')
       need(!!m.text?.trim() && m.value !== undefined, 'Sayaç için ad ve değer gerekli')
@@ -185,6 +201,8 @@ export type Send = { from: string; to: string; u: number; text: string }
 export type Count = { label: string; value: number; shown: number }
 export type EventState = {
   focus: { node: string; alpha: number } | null
+  // Step events per node, in order; diagram.ts listState turns them into row states.
+  steps: Record<string, { row: number; state: RowState }[]>
   sends: Send[]
   states: Record<string, EventStateName>
   notes: Note[]
@@ -214,13 +232,16 @@ export function eventState(input: Mark[] | undefined, time: number): EventState 
   const marks = sortMarks(all).filter((m) => isEvent(m.type) && m.t <= now)
   let focus: EventState['focus'] = null
   const states: Record<string, EventStateName> = {}
+  const steps: Record<string, { row: number; state: RowState }[]> = {}
   const notes = new Map<string, { text: string; t: number }>()
   const counts = new Map<string, { value: number; from: number; t: number }>()
   const sends: Send[] = []
   for (const m of marks) {
     const since = now - m.t
     if (m.type === 'focus') focus = m.node ? { node: m.node, alpha: ease(since / fade) } : null
-    else if (m.type === 'state') states[m.node!] = m.state!
+    else if (m.type === 'state') states[m.node!] = m.state as EventStateName
+    else if (m.type === 'step')
+      (steps[m.node!] ??= []).push({ row: m.row!, state: m.state as RowState })
     else if (m.type === 'note') {
       if (m.text?.trim()) notes.set(m.node!, { text: m.text.trim(), t: m.t })
       else notes.delete(m.node!)
@@ -233,6 +254,7 @@ export function eventState(input: Mark[] | undefined, time: number): EventState 
   }
   return {
     focus,
+    steps,
     sends,
     states,
     notes: [...notes].map(([node, n]) => ({ node, text: n.text, alpha: ease((now - n.t) / fade) })),
@@ -249,7 +271,10 @@ export const hasEvents = (marks: Mark[] | undefined) => !!marks?.some((m) => isE
 export const hasLegacy = (marks: Mark[] | undefined) =>
   !!marks?.some((m) => !isEvent(m.type) && m.type !== 'hold')
 
-type Graph = { nodes: { id: string }[]; edges: { from: string; to: string }[] }
+type Graph = {
+  nodes: { id: string; list?: { rows: string[] } }[]
+  edges: { from: string; to: string }[]
+}
 // Shortcut keys add a sensible next event: the next node, the next edge, the focused node.
 export function nextEvent(type: MarkType, marks: Mark[], d: Graph, t: number, newId: string): Mark {
   const m: Mark = { id: newId, type, t }
@@ -273,6 +298,19 @@ export function nextEvent(type: MarkType, marks: Mark[], d: Graph, t: number, ne
     const e = d.edges[(i + 1) % d.edges.length]
     return { ...m, from: e.from, to: e.to }
   }
+  if (type === 'step') {
+    // Finish the running row, else start the next one, on the last listed node.
+    const listed = d.nodes.filter((n) => n.list)
+    if (!listed.length) return { ...m, type: 'focus', node: d.nodes[0].id }
+    const prev = last('step')
+    const node = listed.find((n) => n.id === prev?.node) ?? listed[0]
+    if (prev && prev.node === node.id && prev.state === 'run')
+      return { ...m, node: node.id, row: prev.row, state: 'done' }
+    const row = prev && prev.node === node.id ? prev.row! + 1 : 1
+    return row > node.list!.rows.length
+      ? { ...m, node: node.id, row: node.list!.rows.length, state: 'done' }
+      : { ...m, node: node.id, row, state: 'run' }
+  }
   const node = focused ?? d.nodes[0].id
   if (type === 'state') return { ...m, node, state: 'ok' }
   if (type === 'note') return { ...m, node, text: 'Not' }
@@ -286,6 +324,11 @@ export function eventIssues(marks: Mark[] | undefined, d: Graph): string[] {
   for (const m of marks ?? []) {
     if (!isEvent(m.type)) continue
     if (m.node && !ids.has(m.node)) out.push(markTypes[m.type] + ' · "' + m.node + '" düğümü yok')
+    else if (m.type === 'step') {
+      const rows = d.nodes.find((n) => n.id === m.node)?.list?.rows.length ?? 0
+      if (!rows) out.push('Adım · "' + m.node + '" düğümünde liste yok')
+      else if (m.row! > rows) out.push('Adım · "' + m.node + '" listesinde ' + m.row + '. satır yok')
+    }
     if (
       m.type === 'send' &&
       !d.edges.some((e) => (e.from === m.from && e.to === m.to) || (e.from === m.to && e.to === m.from))
@@ -313,6 +356,21 @@ export function walkthrough(d: Graph, seconds: number, newId: () => string): Mar
       text: 'Adım',
       value: i + 1,
     })
+    // A list at the far end is worked through row by row before the next edge.
+    const rows = d.nodes.find((n) => n.id === e.to)?.list?.rows.length ?? 0
+    const each = Math.min(0.3, (gap - travel - 0.2) / Math.max(1, rows))
+    for (let r = 1; r <= rows && each > 0.05; r++) {
+      const at = Math.round((t + travel + 0.1 + (r - 1) * each) * 100) / 100
+      out.push({ id: newId(), type: 'step', t: at, node: e.to, row: r, state: 'run' })
+      out.push({
+        id: newId(),
+        type: 'step',
+        t: Math.round((at + each * 0.6) * 100) / 100,
+        node: e.to,
+        row: r,
+        state: 'done',
+      })
+    }
   })
   const end = Math.round(Math.min(seconds - 0.5, 0.6 + gap * steps) * 10) / 10
   const last = d.edges.length ? d.edges[Math.min(d.edges.length, steps) - 1].to : d.nodes[0].id
@@ -320,4 +378,33 @@ export function walkthrough(d: Graph, seconds: number, newId: () => string): Mar
   out.push({ id: newId(), type: 'note', t: end, node: last, text: 'Bitti, doğrula' })
   out.push({ id: newId(), type: 'focus', t: Math.min(seconds - 0.1, end + 0.6) })
   return out.filter((m) => m.t < seconds)
+}
+
+// The ledger example: four warehouse tables done one by one, then the database transaction
+// fails on its third table and its first two roll back.
+export function ledgerMarks(): Mark[] {
+  const out: Mark[] = []
+  let t = 0.2
+  const step = (node: string, row: number, state: RowState) =>
+    out.push({
+      id: 'l' + String(out.length).padStart(2, '0'),
+      type: 'step',
+      t: Math.round(t * 100) / 100,
+      node,
+      row,
+      state,
+    })
+  for (let r = 1; r <= 4; r++) {
+    step('warehouse', r, 'run')
+    t += 0.15
+    step('warehouse', r, 'done')
+    t += 0.1
+  }
+  for (let r = 1; r <= 3; r++) {
+    step('db', r, 'run')
+    t += 0.15
+    step('db', r, r === 3 ? 'fail' : 'done')
+    t += 0.1
+  }
+  return out
 }
