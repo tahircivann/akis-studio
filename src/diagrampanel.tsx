@@ -1,7 +1,18 @@
 import { useState } from 'react'
-import { RotateCcw, TriangleAlert, Smartphone, Tv, Check } from 'lucide-react'
+import { RotateCcw, TriangleAlert, Smartphone, Tv, Check, Shapes } from 'lucide-react'
 import { type Scene, risk } from './model'
-import { type Diagram, diagramError, diagramFor, items, itemNames, limits, palette } from './diagram'
+import {
+  type Diagram,
+  diagramError,
+  diagramFor,
+  items,
+  itemNames,
+  limits,
+  palette,
+  sample,
+  states,
+  stateNames,
+} from './diagram'
 import { Dialog, Art } from './ui'
 
 // Reads the draft. Returns the diagram, or the first reason it cannot be used.
@@ -94,6 +105,10 @@ export function DiagramPanel({
           <b>scale</b> 0.3–2 · <b>label</b> en çok {limits.label} karakter
         </p>
         <p>
+          <b>state</b> · {states.map((v) => v + ' (' + stateNames[v] + ')').join(', ')} · normal durum
+          için alanı yazma.
+        </p>
+        <p>
           Kesik bağlantı için <code>"blocked": true</code>, soluk düğüm için <code>"faded": true</code>.
           Dikey yerleşim verilmezse yatay akış yukarıdan aşağıya çevrilir.
         </p>
@@ -109,6 +124,9 @@ export function DiagramPanel({
             <RotateCcw /> Hazır ayara dön
           </button>
         )}
+        <button onClick={() => write(JSON.stringify(sample(), null, 2))}>
+          <Shapes /> Örnek · tüm parçalar
+        </button>
         <span className="grow" />
         <button onClick={close}>Vazgeç</button>
         <button

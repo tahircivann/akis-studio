@@ -1,6 +1,7 @@
 import { type Scene } from './model.ts'
 import { captionRows, lines, sceneMarks } from './render.ts'
 import { theme, lowContrast } from './theme.ts'
+import { diagramFor, labelOverlaps } from './diagram.ts'
 
 export type Finding = { index: number; aspect: '16:9' | '9:16' | 'Stil'; text: string }
 // Checks that do not need a canvas, so they run on every edit and in tests.
@@ -21,6 +22,24 @@ export function audit(scenes: Scene[]): Finding[] {
     }
     const status =
       !!sceneMarks(s) || ['limit', 'throttled', 'retry', 'breaker', 'open'].includes(s.kind)
+    // Node labels must not run into each other in either format, 360 px phones included.
+    const d = diagramFor(s)
+    for (const [aspect, pairs] of [
+      ['16:9', labelOverlaps(d, false)],
+      ['9:16', labelOverlaps(d, true, status)],
+    ] as const)
+      if (pairs.length)
+        out.push({
+          index,
+          aspect,
+          text:
+            'Düğüm etiketleri çakışıyor · ' +
+            pairs
+              .slice(0, 2)
+              .map((p) => p.join(' / '))
+              .join(', ') +
+            (pairs.length > 2 ? ' ve ' + (pairs.length - 2) + ' çift daha' : ''),
+        })
     // 16:9: the title is drawn on one line and would be squeezed to fit.
     const room = Math.floor((s.kind === 'text' ? 56 : 44) / t.titleScale)
     if (s.kind !== 'text' && s.title.length > room)

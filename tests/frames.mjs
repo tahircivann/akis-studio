@@ -49,6 +49,16 @@ try {
         links: [{ id: 'l', line: 2, node: 1, t: 0, text: "  headers: { 'Idempotency-Key': key }," }],
       },
     })
+    // Every node part, with a slow and a failed node (S22).
+    const { sample } = await import('/src/diagram.ts')
+    scenes.push({
+      id: 'parts',
+      kind: 'flow',
+      seconds: 10,
+      notes: '',
+      title: 'Arka plan işi · tüm parçalar',
+      diagram: sample(),
+    })
     const sheets = {},
       prints = {}
     for (const look of themeIds)

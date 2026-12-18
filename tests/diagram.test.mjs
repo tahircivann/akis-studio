@@ -125,3 +125,65 @@ test('project check rejects an invalid diagram and checks diagram labels', () =>
   p.scenes[0].diagram.nodes[1].label = 'Ayşe Yılmaz'
   assert.match(checkProject(p, 'Ayşe Yılmaz'), /Diyagram/)
 })
+
+test('node library: ten parts and two states, all in the schema', async () => {
+  const { items, states, sample, stateNames } = await import('../src/diagram.ts')
+  assert.deepEqual([...items].sort(), [
+    'clock',
+    'data',
+    'laptop',
+    'load',
+    'lock',
+    'queue',
+    'rack',
+    'redis',
+    'user',
+    'worker',
+  ])
+  assert.deepEqual([...states], ['slow', 'fail'])
+  // States are written out too, not shown by colour alone.
+  assert.match(stateNames.fail, /hata/)
+  assert.match(stateNames.slow, /yavaş/)
+  const s = sample()
+  assert.equal(diagramError(s), '')
+  assert.deepEqual(new Set(s.nodes.map((n) => n.item)).size, items.length)
+  assert.ok(s.nodes.some((n) => n.state === 'slow') && s.nodes.some((n) => n.state === 'fail'))
+  assert.notEqual(diagramError({ ...chain(1), nodes: [node(0, { state: 'down' })] }), '')
+})
+
+test('labels do not overlap in presets or the sample, in either format', async () => {
+  const { labelOverlaps, sample } = await import('../src/diagram.ts')
+  for (const kind of kinds)
+    for (const vertical of [false, true])
+      for (const status of [false, true])
+        assert.deepEqual(labelOverlaps(preset(kind), vertical, status), [], kind + ' ' + vertical)
+  assert.deepEqual(labelOverlaps(sample(), false), [])
+  assert.deepEqual(labelOverlaps(sample(), true), [])
+})
+
+test('the readability audit reports overlapping node labels', async () => {
+  const { audit } = await import('../src/readability.ts')
+  const crowded = {
+    v: 1,
+    nodes: [
+      node(0, { x: 400, y: 450, label: 'Sipariş servisi' }),
+      node(1, { x: 470, y: 450, label: 'Ödeme servisi' }),
+    ],
+    edges: [{ from: 'n0', to: 'n1' }],
+  }
+  const scene = { id: 'a', kind: 'flow', title: 'Kısa', seconds: 10, notes: '', diagram: crowded }
+  const found = audit([scene]).filter((f) => /etiketleri çakışıyor/.test(f.text))
+  assert.deepEqual(
+    found.map((f) => f.aspect),
+    ['16:9'],
+  )
+  assert.equal(
+    audit([{ ...scene, diagram: undefined }]).filter((f) => /çakışıyor/.test(f.text)).length,
+    0,
+  )
+})
+
+test('both channel styles keep node labels and state colours readable', async () => {
+  const { themes, lowContrast } = await import('../src/theme.ts')
+  for (const t of Object.values(themes)) assert.deepEqual(lowContrast(t), [], t.name)
+})
