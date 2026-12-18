@@ -1,3 +1,4 @@
+import { demoSchema, maxDemoBytes } from './demo.ts'
 import { type Project, checkProject, cueSchema, storySchema, makeProject } from './model.ts'
 import { z } from 'zod'
 import { planSchema } from './plan.ts'
@@ -129,11 +130,25 @@ export function download(blob: Blob, name: string) {
 }
 export async function backup(p: Project, extra: string) {
   if (checkProject(p, extra)) throw Error('Gizlilik kontrolü gerekli.')
+  const bytes = p.scenes.reduce(
+    (n, scene) => n + (scene.voice?.size ?? 0) + (scene.demo?.video.size ?? 0),
+    0,
+  )
+  if (bytes >= 298e6) throw Error('Yedek 300 MB sınırını aşıyor.')
   const files: Zippable = {}
-  for (const [i, s] of p.scenes.entries())
+  for (const [i, s] of p.scenes.entries()) {
     if (s.voice) files[i + '.audio'] = new Uint8Array(await s.voice.arrayBuffer())
+    if (s.demo) files[i + '.demo'] = new Uint8Array(await s.demo.video.arrayBuffer())
+  }
   files['project.json'] = strToU8(
-    JSON.stringify({ ...p, scenes: p.scenes.map((s) => ({ ...s, voice: s.voice?.type })) }),
+    JSON.stringify({
+      ...p,
+      scenes: p.scenes.map((s) => ({
+        ...s,
+        voice: s.voice?.type,
+        demo: s.demo && { ...s.demo, video: undefined },
+      })),
+    }),
   )
   download(new Blob([zipSync(files, { level: 0 }) as Uint8Array<ArrayBuffer>]), p.name + '.akis')
 }
@@ -145,6 +160,7 @@ const schema = storySchema.extend({
         seconds: z.number().min(0.1).max(600).multipleOf(0.1),
         cues: z.array(cueSchema).max(1000).optional(),
         voice: z.string().max(120).optional(),
+        demo: demoSchema.optional(),
         trim: z.number().min(0).max(600).optional(),
         gain: z.number().min(0).max(2).optional(),
         part: z.literal('opening').optional(),
@@ -172,7 +188,9 @@ export async function restore(file: File) {
   if (file.size > 300e6) throw Error('Dosya 300 MB sınırını aşıyor.')
   const files = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter: (f) =>
-      f.compression === 0 && f.size === f.originalSize && /^(project\.json|\d+\.audio)$/.test(f.name),
+      f.compression === 0 &&
+      f.size === f.originalSize &&
+      /^(project\.json|\d+\.(?:audio|demo))$/.test(f.name),
   })
   const p = schema.parse(JSON.parse(strFromU8(files['project.json'])))
   const result = makeProject(p.name, p)
@@ -180,7 +198,12 @@ export async function restore(file: File) {
   result.plan = p.plan
   result.theme = p.theme
   result.scenes.forEach((s, i) => {
-    const { voice, trim, gain, part, marks } = p.scenes[i]
+    const { voice, trim, gain, part, marks, demo } = p.scenes[i]
+    if (demo) {
+      const data = files[i + '.demo']
+      if (!data?.length || data.length > maxDemoBytes) throw Error('Ekran demosu eksik veya çok büyük.')
+      s.demo = { ...demo, video: new Blob([data as Uint8Array<ArrayBuffer>], { type: 'video/webm' }) }
+    }
     if (marks?.some((m) => m.t >= s.seconds)) throw Error('İşaret zamanları geçersiz.')
     s.marks = marks
     s.code = p.scenes[i].code

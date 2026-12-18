@@ -1,3 +1,4 @@
+import type { Demo } from './demo.ts'
 import { z } from 'zod'
 import { clipMarks, type Mark } from './marks.ts'
 import { secretInCode, clipCode, type Code } from './code.ts'
@@ -48,6 +49,7 @@ export type Cue = z.infer<typeof cueSchema>
 export type Scene = Story['scenes'][number] & {
   id: string
   voice?: Blob
+  demo?: Demo
   trim?: number
   gain?: number
   cues?: Cue[]
@@ -458,6 +460,10 @@ export function splitScene(scenes: Scene[], index: number, offset: number) {
     marks: clipMarks(scene.marks, left, tick(scene.seconds - left)),
     code: clipCode(scene.code, left, tick(scene.seconds - left)),
     trim: scene.voice ? Math.min(600, (scene.trim || 0) + left) : 0,
+    demo: scene.demo && {
+      ...scene.demo,
+      offset: Math.min(scene.demo.duration, scene.demo.offset + left),
+    },
   }
   return [
     ...scenes.slice(0, index),

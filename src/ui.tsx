@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { X, ChevronDown, Check } from 'lucide-react'
+import { demoTime } from './demo'
 import { makeRenderer } from './render'
 import { type Scene } from './model'
 export function Dialog({
@@ -50,20 +51,68 @@ export function Art({
   index,
   t = 0,
   thumb = false,
+  playing = false,
   vertical = false,
 }: {
   scene: Scene
   index: number
   t?: number
   thumb?: boolean
+  playing?: boolean
   vertical?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const render = useRef<ReturnType<typeof makeRenderer> | null>(null)
+  const player = useRef<HTMLVideoElement | null>(null)
+  const paintLatest = useRef(() => {})
+  const blob = scene.demo?.video
+  useEffect(() => {
+    if (!blob) return
+    const media = document.createElement('video')
+    const url = URL.createObjectURL(blob)
+    media.muted = true
+    media.preload = 'auto'
+    const redraw = () => paintLatest.current()
+    media.addEventListener('loadeddata', redraw)
+    media.addEventListener('seeked', redraw)
+    player.current = media
+    media.src = url
+    return () => {
+      player.current = null
+      media.removeEventListener('loadeddata', redraw)
+      media.removeEventListener('seeked', redraw)
+      media.removeAttribute('src')
+      media.load()
+      URL.revokeObjectURL(url)
+    }
+  }, [blob])
+
   useEffect(() => {
     let live = true
     render.current ??= makeRenderer(canvas.current!)
-    const paint = () => render.current!(scene, index, t, thumb)
+    const paint = () => {
+      const media = player.current
+      if (!scene.demo || !media || media.readyState < 2) {
+        if (!media?.seeking) render.current!(scene, index, t, thumb)
+        return
+      }
+      const sourceTime = demoTime(scene.demo, t)
+      const time = Math.min(sourceTime, Math.max(0, scene.demo.duration - 0.02))
+      const animate = playing && sourceTime < scene.demo.duration - 0.04
+      if (!animate && !media.paused) media.pause()
+      if (media.seeking) return
+      if (Math.abs(media.currentTime - time) > (animate ? 0.2 : 0.034)) {
+        media.currentTime = time
+        return
+      }
+      if (animate && media.paused) void media.play().catch(() => {})
+      render.current!(scene, index, t, thumb, {
+        image: media,
+        width: media.videoWidth,
+        height: media.videoHeight,
+      })
+    }
+    paintLatest.current = paint
     paint()
     if (document.fonts.status === 'loading')
       document.fonts.ready.then(() => {
@@ -72,7 +121,7 @@ export function Art({
     return () => {
       live = false
     }
-  }, [scene, index, t, thumb])
+  }, [scene, index, t, thumb, playing])
   return (
     <canvas
       aria-label={scene.title}

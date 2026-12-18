@@ -1,3 +1,4 @@
+import { cameraFrame, demoTime, type DemoFrame } from './demo.ts'
 // Orthographic Three.js scene graph projected into Canvas2D. The same deterministic
 // renderer drives thumbnails, scrubbing and offline WebCodecs frames, even without WebGL.
 import { OrthographicCamera, Vector3, Object3D, CatmullRomCurve3, Vector2, Color } from 'three'
@@ -768,7 +769,44 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
   }
-  return (scene: Scene, index: number, time: number, thumb = false) => {
+  return (scene: Scene, index: number, time: number, thumb = false, demoFrame?: DemoFrame) => {
+    if (scene.demo) {
+      const look = theme(scene.look)
+      c.fillStyle = look.captionBg
+      c.fillRect(0, 0, w, h)
+      if (!thumb) {
+        c.textAlign = 'left'
+        c.font = '700 ' + (vertical ? 43 : 48) + 'px Manrope'
+        c.fillStyle = look.title
+        c.fillText(scene.title, vertical ? 40 : 64, vertical ? 122 : 87, w - (vertical ? 80 : 128))
+      }
+      if (demoFrame) {
+        const { image, width, height } = demoFrame
+        const camera = cameraFrame(width, height, demoTime(scene.demo, time), scene.demo.camera)
+        // The lower band is reserved for subtitles in both output formats.
+        const area = thumb
+          ? { x: 0, y: 0, w, h }
+          : vertical
+            ? { x: 30, y: 174, w: 840, h: 1090 }
+            : { x: 64, y: 116, w: 1472, h: 647 }
+        const scale = Math.min(area.w / camera.w, area.h / camera.h)
+        const drawW = camera.w * scale
+        const drawH = camera.h * scale
+        c.drawImage(
+          image,
+          camera.x,
+          camera.y,
+          camera.w,
+          camera.h,
+          area.x + (area.w - drawW) / 2,
+          area.y + (area.h - drawH) / 2,
+          drawW,
+          drawH,
+        )
+      }
+      if (!thumb) subtitle(c, scene, time, vertical, look)
+      return
+    }
     const nodes = vertical ? portraitNodes(layouts[scene.kind]) : layouts[scene.kind]
     if (vertical && label(scene, time)) {
       nodes[0][3] = 522

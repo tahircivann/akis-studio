@@ -194,3 +194,27 @@ test('sensitive input is rejected before contacting a local model', async () => 
     /erişim bilgisi/,
   )
 })
+
+test('screen demo camera eases between in-bounds crops and keeps source time across splits', async () => {
+  const { cameraFrame, demoTime } = await import('../src/demo.ts')
+  const { splitScene } = await import('../src/model.ts')
+  const camera = { enabled: true, from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, start: 2, end: 6, zoom: 2 }
+  assert.deepEqual(cameraFrame(1200, 600, 0, camera), { x: 0, y: 0, w: 600, h: 300 })
+  assert.deepEqual(cameraFrame(1200, 600, 4, camera), { x: 300, y: 150, w: 600, h: 300 })
+  assert.deepEqual(cameraFrame(1200, 600, 8, camera), { x: 600, y: 300, w: 600, h: 300 })
+  assert.deepEqual(cameraFrame(1200, 600, 4, { ...camera, enabled: false }), {
+    x: 0,
+    y: 0,
+    w: 1200,
+    h: 600,
+  })
+  const demo = { video: new Blob(['demo']), duration: 10, offset: 1, camera }
+  const [left, right] = splitScene(
+    [{ id: 'demo', kind: 'text', title: 'Örnek', notes: '', seconds: 9, demo }],
+    0,
+    3,
+  )
+  assert.equal(right.demo.video, left.demo.video)
+  assert.equal(demoTime(right.demo, 0), demoTime(left.demo, 3))
+  assert.equal(demoTime(right.demo, 9), 10)
+})

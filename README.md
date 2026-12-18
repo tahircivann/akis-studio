@@ -52,6 +52,13 @@ Hazır pakette derlenmiş `dist` dizini bulunur. Bu yüzden ilk çalıştırma i
 4. **Kod** ile satırı ve diyagram düğümünü bağla. **Altyazılar** içinde konuşmayı dinle, eksik aralıkları ve terimleri kontrol et. **Cümle düzelt** ile bir bölümü kes veya seçtiğin mikrofonla yeniden oku. Uygulamadan önce iki sürümü dinleyebilirsin.
 5. **Stil** bölümünde telefon ve TV görünümünü kontrol et. İstersen **Projelerim → Ölçümler** bölümünden üretim süresini ve izleyicinin konuyu anlayıp anlamadığını takip et.
 
+## Ekran demosu
+
+1. Zaman çizelgesinde **Ekran demosu** düğmesini aç. **Ekran seç** ile tarayıcının paylaşım penceresinden sekme veya pencere seç. **Video yükle** de MP4 ve WebM dosyalarını kabul eder.
+2. Özel bilgilerin bulunduğu sabit alanın üzerine bir dikdörtgen çiz. Maske, video kaydedilirken veya içe aktarılırken görüntüye işlenir. Hareket eden özel bilgiler için demoyu ayrıca izle. Tek klip en fazla 60 saniye ve 32 MB olabilir.
+3. **Yumuşak kamera hareketi** seçeneğini aç. Kaynak görüntüde başlangıç ve bitiş odaklarını seç veya kaydırıcılarla ayarla. Geçişin zamanını ve yakınlaştırmayı düzenle. Ardından görüntüyü kontrol edip **Araya ekle** ile demoyu bir sonraki sahneye yerleştir.
+4. Diyagramlarda olduğu gibi sahneye mikrofonla anlatım ve altyazı ekleyebilir, sahneyi bölebilir ve 16:9 veya 9:16 düzeninde dışa aktarabilirsin. Ekran ve yüklenen dosya yalnız görüntü sağlar. Paylaşım işlevi güncel masaüstü tarayıcılarda kullanılabilir.
+
 ## Günlük öğrenim ve mülakat
 
 **Yeni proje → Günlük notlarımdan oluştur** ile her satır bir sahne olur. Başlık ile konuşma notunu dikey çizgiyle ayırabilirsin.
@@ -123,6 +130,7 @@ React + TypeScript + Vite arayüzü, Three.js ortografik kamerası ve sahne dön
 | `npm run test:studio` | Mobil kullanım, mikrofon provası, izin reddi, cihaz kaybı, depolama hataları ve önceki veritabanının yükseltilmesi |
 | `npm run test:recovery` | 60 saniye sonra sekmeyi kapatma, tek kopya kurtarma, ham dosya indirme, önceki sesi koruma |
 | `npm run test:privacy` | Yapıştırma, geri alma, bölünmüş altyazı, yerel model girişleri, yedek ve yeniden yükleme |
+| `npm run test:demo` | Ekran paylaşımı iptali, maskeli kayıt ve içe aktarma, iki odak, proje yedeği ve MP4. FFmpeg gerekir. |
 | `npm run test:sync` | Beş dakikalık yapay ses, duraklatma, bölme, sıralama ve MP4 ölçümü. FFmpeg gerekir. |
 
 Kısa bir senkron denemesi için `SYNC_DURATION=10 npm run test:sync` kullanabilirsin. Ölçümün kapsamı ve fiziksel cihaz kontrolü [test raporunda](RESULTS.md).
