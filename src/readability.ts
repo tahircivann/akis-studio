@@ -1,7 +1,7 @@
 import { type Scene } from './model.ts'
 import { captionRows, lines, sceneMarks } from './render.ts'
 import { theme, lowContrast } from './theme.ts'
-import { diagramFor, labelOverlaps } from './diagram.ts'
+import { diagramFor, labelOverlaps, groupIssues } from './diagram.ts'
 
 export type Finding = { index: number; aspect: '16:9' | '9:16' | 'Stil'; text: string }
 // Checks that do not need a canvas, so they run on every edit and in tests.
@@ -42,6 +42,9 @@ export function audit(scenes: Scene[]): Finding[] {
               .join(', ') +
             (pairs.length > 2 ? ' ve ' + (pairs.length - 2) + ' çift daha' : ''),
         })
+    for (const vertical of [false, true])
+      for (const text of groupIssues(d, vertical, status))
+        out.push({ index, aspect: vertical ? '9:16' : '16:9', text })
     // 16:9: the title is drawn on one line and would be squeezed to fit.
     const room = Math.floor((s.kind === 'text' ? 56 : 44) / t.titleScale)
     if (s.kind !== 'text' && s.title.length > room)

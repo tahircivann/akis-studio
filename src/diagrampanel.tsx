@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RotateCcw, TriangleAlert, Smartphone, Tv, Check, Shapes, Zap } from 'lucide-react'
+import { RotateCcw, TriangleAlert, Smartphone, Tv, Check, Shapes, Zap, Boxes } from 'lucide-react'
 import { type Scene, risk } from './model'
 import {
   type Diagram,
@@ -11,6 +11,7 @@ import {
   palette,
   sample,
   rush,
+  zones,
   states,
   stateNames,
 } from './diagram'
@@ -116,6 +117,11 @@ export function DiagramPanel({
           <code>retry</code> ({'{'} after, jitter, max {'}'}). Bekleme her denemede ikiye katlanır.
         </p>
         <p>
+          <b>groups</b> · alanlar: <code>id</code>, <code>label</code>, <code>hue</code>,{' '}
+          <code>nodes</code> ve isteğe bağlı <code>parent</code> (en çok iki seviye). Bağlantıya{' '}
+          <code>"label"</code> ile en çok {limits.edgeLabel} karakterlik not yazılır.
+        </p>
+        <p>
           Kesik bağlantı için <code>"blocked": true</code>, soluk düğüm için <code>"faded": true</code>.
           Dikey yerleşim verilmezse yatay akış yukarıdan aşağıya çevrilir.
         </p>
@@ -136,6 +142,9 @@ export function DiagramPanel({
         </button>
         <button onClick={() => write(JSON.stringify(rush(), null, 2))}>
           <Zap /> Örnek · 1000 istek
+        </button>
+        <button onClick={() => write(JSON.stringify(zones(), null, 2))}>
+          <Boxes /> Örnek · alanlar
         </button>
         <span className="grow" />
         <button onClick={close}>Vazgeç</button>

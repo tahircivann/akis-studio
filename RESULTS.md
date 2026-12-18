@@ -146,6 +146,16 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 30 fps için kare başına bütçe 33 ms. Trafik dışa aktarma süresine ölçülebilir bir ek getirmedi. Renderer süresi yalnızca CPU tarafını ölçer, tarayıcı çizimi sonra yapabilir; asıl gösterge dışa aktarma süresidir. Ölçüm tek makinede, iki çalıştırmayla yapıldı.
 - Kare testi 80 kare: önceki 76 değişmedi, 4 yeni "1000 istek" karesi eklendi.
 
+## S32 · Alanlar, bağlantı etiketleri ve yeni parçalar
+
+- Diyagrama `groups` eklendi: kimliği, etiketi ve rengi olan, düğümleri kapsayan kesik çizgili alanlar ("Yerel makine", "Bulut projesi" gibi). Bir alan başka bir alanın içinde olabilir, en fazla iki seviye. Şema tekrar eden kimliği, olmayan düğümü, iki alana birden giren düğümü, olmayan üst alanı, üçüncü seviyeyi ve boş alanı reddediyor.
+- Alan kutusu elle çizilmiyor, içindeki düğümlerden, etiketlerden ve alt alanlardan hesaplanıyor. Düğüm taşınınca alan da onunla geliyor, 9:16 yerleşimi dahil.
+- Bağlantılara 28 karakterlik `label` eklendi ("komut", "SQL işleri" gibi). Etiket bağlantının ortasında, okunur bir kapsül içinde duruyor. Kapsül her karede hareketli noktaların üstüne çiziliyor, nokta yazıyı kapatmıyor.
+- Üç yeni parça: terminal, dosya, bulut. Toplam 13 parça.
+- Okunurluk denetimi alanları da kontrol ediyor: karenin dışına taşan alan, ait olmadığı alanın içinde görünen düğüm, üst üste binen kardeş alanlar. Alan başlıkları ve bağlantı etiketleri etiket çakışması kontrolüne dahil.
+- Diyagram penceresine "Örnek · alanlar" eklendi: iki veri deposundan silme akışı, iç içe üç alan, beş etiketli bağlantı. 16:9 ve 9:16'da çakışma ya da alan sorunu yok.
+- Kare testi 84 kare: önceki 80 değişmedi, 4 yeni "alanlar" karesi eklendi. 69 birim testi ve tarayıcı uçtan uca testleri geçti.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.
