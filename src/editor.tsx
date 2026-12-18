@@ -10,6 +10,7 @@ import { clipCode } from './code'
 import { CodePanel } from './codepanel'
 import { SentencePanel } from './sentence'
 import { StylePanel } from './stylepanel'
+import { meter } from './metrics'
 import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowUpFromLine,
@@ -336,6 +337,7 @@ export function Editor({
     }
   }
   async function record() {
+    if (s.voice) meter.retake()
     fail('')
     wait(true)
     let stream: MediaStream | undefined

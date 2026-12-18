@@ -4,6 +4,7 @@ import { type Scene, type Cue, tick, precise, replaceRange, risk } from './model
 import { decode, prepareVoice } from './media'
 import { Wave } from './wave'
 import { Dialog } from './ui'
+import { meter } from './metrics'
 
 type Range = { from: number; to: number }
 // Pick a sentence, check both sides by ear, then either cut it or read it again.
@@ -84,6 +85,7 @@ export function SentencePanel({
     setTimeout(() => ctx.current === c && stop(), (when - c.currentTime) * 1000 + 100)
   }
   async function record() {
+    meter.retake()
     fail('')
     setReading(null)
     cancelled.current = false

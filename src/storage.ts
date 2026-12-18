@@ -53,6 +53,7 @@ const schema = storySchema.extend({
         part: z.literal('opening').optional(),
         marks: z.array(markSchema).max(500).optional(),
         code: codeSchema.optional(),
+        sim: z.boolean().optional(),
         theme: z.enum(themeIds as [ThemeId, ...ThemeId[]]).optional(),
       }),
     )
@@ -87,6 +88,7 @@ export async function restore(file: File) {
     s.marks = marks
     s.code = p.scenes[i].code
     s.theme = p.scenes[i].theme
+    s.sim = p.scenes[i].sim
     if (part) s.part = part
     const cues = p.scenes[i].cues
     if (cues?.some((c, i) => c.to > s.seconds || (i > 0 && c.from < cues[i - 1].to)))

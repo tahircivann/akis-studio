@@ -54,6 +54,8 @@ export type Scene = Story['scenes'][number] & {
   marks?: Mark[]
   code?: Code
   part?: 'opening'
+  // Simulated numbers are labelled on screen.
+  sim?: boolean
   // Channel style override for this scene. The resolved style is passed to the renderer as look.
   theme?: string
   look?: string

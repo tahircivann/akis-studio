@@ -18,6 +18,7 @@ import {
   Layers,
   GraduationCap,
   Pencil,
+  Timer,
 } from 'lucide-react'
 import {
   type Project,
@@ -42,6 +43,9 @@ import { used, generate, lastUsage } from './generate'
 import { encode } from './media'
 import { Dialog, Confirm, Select, Art, Consent } from './ui'
 import { planFromQuestion, planScenes, roles } from './plan'
+import { pilots } from './pilots'
+import { meter } from './metrics'
+import { MeasurePanel } from './measure'
 export type Settings = { extra: string; model: string; budget: number }
 type Close = { close: () => void }
 const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname)
@@ -129,14 +133,16 @@ export function NewProject({
     [note, setNote] = useState(''),
     [type, setType] = useState('notes'),
     [topic, setTopic] = useState(demoName),
-    [audience, setAudience] = useState('')
+    [audience, setAudience] = useState(''),
+    [pilot, setPilot] = useState(Object.keys(pilots)[0])
   const [brief, compact] = useState(true)
   const [ok, approve] = useState(false),
     [busy, setBusy] = useState(false),
     [error, fail] = useState('')
   const abort = useRef(new AbortController())
   useEffect(() => () => abort.current.abort(), [])
-  const title = type === 'lesson' ? name.trim() || topic : name.trim()
+  const title =
+    type === 'lesson' ? name.trim() || topic : type === 'pilot' ? name.trim() || pilot : name.trim()
   const text = type === 'notes' || type === 'ai' ? note.trim() : ''
   const warning = risk(title + ' ' + text + ' ' + (type === 'question' ? audience : ''), settings.extra)
   const create = async () => {
@@ -144,6 +150,12 @@ export function NewProject({
     fail('')
     try {
       let story: Story
+      if (type === 'pilot') {
+        const p = pilots[pilot]()
+        if (name.trim()) p.name = name.trim()
+        open(p)
+        return
+      }
       if (type === 'question') {
         const plan = planFromQuestion(title, audience)
         const p = makeProject(title.slice(0, 64), {
@@ -205,6 +217,7 @@ export function NewProject({
             options={{
               notes: 'Günlük notlarımdan oluştur',
               question: 'Teknik sorudan sahne planı',
+              pilot: 'Pilot ders · ölçüm için',
               lesson: 'Hazır konu seç',
               blank: 'Boş proje',
               ...(isLocal ? { ai: 'Ollama ile taslak oluştur' } : {}),
@@ -229,6 +242,17 @@ export function NewProject({
               value={topic}
               onChange={(v) => setTopic(v as typeof topic)}
               options={Object.fromEntries(Object.keys(lessons).map((k) => [k, k]))}
+            />
+          </label>
+        )}
+        {type === 'pilot' && (
+          <label>
+            Pilot ders
+            <Select
+              label="Pilot ders"
+              value={pilot}
+              onChange={setPilot}
+              options={Object.fromEntries(Object.keys(pilots).map((k) => [k, k]))}
             />
           </label>
         )}
@@ -346,12 +370,17 @@ export function Projects({
 }) {
   const file = useRef<HTMLInputElement>(null)
   const [deleting, set] = useState<Project | null>(null),
-    [error, fail] = useState('')
+    [error, fail] = useState(''),
+    [measuring, measure] = useState(false)
   return (
     <>
       <div className="pageHead">
         <h1>Projelerim</h1>
         <span className="grow" />
+        <button onClick={() => measure(true)}>
+          <Timer />
+          Ölçümler
+        </button>
         <button onClick={() => file.current?.click()}>
           <Upload />
           Yedek aç
@@ -424,6 +453,7 @@ export function Projects({
           <FolderOpen /> İlk projeni oluştur veya yedeğini aç.
         </div>
       )}
+      {measuring && <MeasurePanel close={() => measure(false)} />}
       {deleting && (
         <Confirm
           title="Projeyi sil"
@@ -668,6 +698,7 @@ export function ExportPanel({
     (seconds > 900 ? 'Tek seferde en fazla 15 dakika dışa aktarılabilir.' : '')
   async function run() {
     const abort = (controller.current = new AbortController())
+    const begin = performance.now()
     set(0)
     fail('')
     try {
@@ -688,6 +719,7 @@ export function ExportPanel({
         file,
       )
       abort.signal.throwIfAborted()
+      meter.render(performance.now() - begin)
       ready(URL.createObjectURL(blob))
     } catch (e) {
       if (!abort.signal.aborted && (e as Error).name !== 'AbortError')

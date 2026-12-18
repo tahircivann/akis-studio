@@ -733,6 +733,26 @@ function codePanel(
     c.restore()
   }
 }
+// A visible label for simulated data, top right, clear of titles and code.
+function simTag(c: C, vertical: boolean, t: Theme) {
+  const text = 'SİMÜLASYON · örnek veri'
+  c.save()
+  c.font = '700 ' + (vertical ? 24 : 22) + 'px Inter'
+  c.textAlign = 'right'
+  const w = c.measureText(text).width + 28
+  const x = vertical ? 870 : 1560,
+    y = vertical ? 24 : 70
+  c.fillStyle = t.panel
+  c.strokeStyle = t.warn
+  c.lineWidth = 2
+  c.beginPath()
+  c.roundRect(x - w, y, w, 40, 12)
+  c.fill()
+  c.stroke()
+  c.fillStyle = t.warn
+  c.fillText(text, x - 14, y + 28)
+  c.restore()
+}
 export function makeRenderer(canvas: HTMLCanvasElement) {
   const vertical = canvas.width < canvas.height
   const w = vertical ? 900 : 1600,
@@ -878,6 +898,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     c.restore()
     if (!thumb) {
       if (code && box) codePanel(c, code, nodes, box, time, vertical, look)
+      if (scene.sim) simTag(c, vertical, look)
       badge(c, scene, time, w / 2, vertical ? 275 : 739, look)
       subtitle(c, scene, time, vertical, look)
     }
