@@ -3,6 +3,7 @@ import { Wave } from './wave'
 import { EditHistory } from './history'
 import { clipCues, tick, precise } from './model'
 import { CaptionPanel } from './captions'
+import { PlanPanel } from './planner'
 import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowUpFromLine,
@@ -34,6 +35,7 @@ import {
   Scissors,
   TriangleAlert,
   Download,
+  ListChecks,
 } from 'lucide-react'
 import {
   type Project,
@@ -83,6 +85,7 @@ export function Editor({
   const { index, offset, start } = at(ss, pos),
     s = ss[index]
   const [paused, pauseRecording] = useState(false)
+  const [rehearsal, rehearse] = useState<number | null>(null)
   const [rec, recording] = useState<number | null>(null),
     [busy, wait] = useState(false),
     [err, fail] = useState(''),
@@ -184,7 +187,7 @@ export function Editor({
     )
     update(scenes, index + 1)
   }
-  async function toggle(silent = mute, from = pos) {
+  async function toggle(silent = mute, from = pos, until = total) {
     if (playing && silent === mute) {
       stop()
       return
@@ -207,8 +210,8 @@ export function Editor({
       const tick = () => {
         if (context.current !== ctx) return
         const t = from + ctx.currentTime - epoch
-        seek(Math.min(total, t))
-        if (t >= total) stop()
+        seek(Math.min(until, t))
+        if (t >= until) stop()
         else requestAnimationFrame(tick)
       }
       tick()
@@ -219,6 +222,17 @@ export function Editor({
       }
     }
   }
+  // Play only the opening once the plan panel has swapped it in.
+  useEffect(() => {
+    if (rehearsal === null) return
+    rehearse(null)
+    const i = Math.max(
+      0,
+      ss.findIndex((x) => x.part === 'opening'),
+    )
+    const from = sceneStart(i)
+    toggle(mute, from, Math.min(total, from + rehearsal))
+  }, [rehearsal])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -371,6 +385,16 @@ export function Editor({
             {warn ? 'Gizlilik uyarısı' : saved}
           </span>
         </div>
+        <button
+          disabled={locked}
+          onClick={() => {
+            stop()
+            show('plan')
+          }}
+        >
+          <ListChecks />
+          Sahne planı
+        </button>
         <button
           disabled={locked}
           onClick={() => {
@@ -759,6 +783,18 @@ export function Editor({
           start={start}
           close={close}
           apply={(cues) => patch({ cues })}
+        />
+      )}
+      {dialog === 'plan' && (
+        <PlanPanel
+          p={p}
+          settings={settings}
+          close={close}
+          rehearse={rehearse}
+          change={(next, group) => {
+            if (next.scenes !== ss) seek(0)
+            change(next, group)
+          }}
         />
       )}
       {dialog === 'delete' && (

@@ -786,7 +786,7 @@ dialog {
 dialog.wide {
   width: min(780px, 94vw);
 }
-dialog.wide textarea {
+dialog.wide textarea:not(.compact) {
   min-height: 45vh;
   font-size: 21px;
   line-height: 1.75;
@@ -1590,4 +1590,34 @@ video {
 .coverageNotice svg {
   vertical-align: middle;
   margin-right: 5px;
+}
+
+/* Scene plan */
+.planCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.planCard {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line, #2a3446);
+  border-radius: 10px;
+}
+.planCard header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.planCard textarea {
+  resize: vertical;
+}
+label.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+label.inline input {
+  width: 90px;
 }

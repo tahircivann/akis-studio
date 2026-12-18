@@ -40,6 +40,7 @@ import { makeRenderer } from './render'
 import { used, generate, lastUsage } from './generate'
 import { encode } from './media'
 import { Dialog, Confirm, Select, Art, Consent } from './ui'
+import { planFromQuestion, planScenes, roles } from './plan'
 export type Settings = { extra: string; model: string; budget: number }
 type Close = { close: () => void }
 const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname)
@@ -126,7 +127,8 @@ export function NewProject({
   const [name, setName] = useState(''),
     [note, setNote] = useState(''),
     [type, setType] = useState('notes'),
-    [topic, setTopic] = useState(demoName)
+    [topic, setTopic] = useState(demoName),
+    [audience, setAudience] = useState('')
   const [brief, compact] = useState(true)
   const [ok, approve] = useState(false),
     [busy, setBusy] = useState(false),
@@ -135,12 +137,28 @@ export function NewProject({
   useEffect(() => () => abort.current.abort(), [])
   const title = type === 'lesson' ? name.trim() || topic : name.trim()
   const text = type === 'notes' || type === 'ai' ? note.trim() : ''
-  const warning = risk(title + ' ' + text, settings.extra)
+  const warning = risk(title + ' ' + text + ' ' + (type === 'question' ? audience : ''), settings.extra)
   const create = async () => {
     setBusy(true)
     fail('')
     try {
       let story: Story
+      if (type === 'question') {
+        const plan = planFromQuestion(title, audience)
+        const p = makeProject(title.slice(0, 64), {
+          scenes: [],
+          cards: plan.cards.map((c) => ({
+            q: title + ' · ' + roles[c.role] + '?',
+            a: c.note.slice(0, 1500),
+          })),
+        })
+        p.plan = plan
+        p.scenes = planScenes(plan)
+        const err = checkProject(p, settings.extra)
+        if (err) throw Error(err)
+        open(p)
+        return
+      }
       if (type === 'ai')
         story = await generate(
           title,
@@ -185,6 +203,7 @@ export function NewProject({
             }}
             options={{
               notes: 'Günlük notlarımdan oluştur',
+              question: 'Teknik sorudan sahne planı',
               lesson: 'Hazır konu seç',
               blank: 'Boş proje',
               ...(isLocal ? { ai: 'Ollama ile taslak oluştur' } : {}),
@@ -212,11 +231,23 @@ export function NewProject({
             />
           </label>
         )}
+        {type === 'question' && (
+          <p>
+            Soru beş karta ve iki açılışa dönüşür: gözlem, neden, çalışır örnek, bedel ve son karar.
+            Model gerekmez.
+          </p>
+        )}
         <label>
-          Proje adı
+          {type === 'question' ? 'Teknik soru' : 'Proje adı'}
           <input
-            maxLength={64}
-            placeholder={type === 'lesson' ? topic : 'Örn. API tasarımında idempotency'}
+            maxLength={type === 'question' ? 200 : 64}
+            placeholder={
+              type === 'lesson'
+                ? topic
+                : type === 'question'
+                  ? 'Bir kez tıkladım, neden iki sipariş oluştu?'
+                  : 'Örn. API tasarımında idempotency'
+            }
             value={name}
             onChange={(e) => {
               setName(e.target.value)
@@ -224,6 +255,17 @@ export function NewProject({
             }}
           />
         </label>
+        {type === 'question' && (
+          <label>
+            Hedef izleyici
+            <input
+              maxLength={120}
+              placeholder="Backend geliştiricileri"
+              value={audience}
+              onChange={(e) => setAudience(e.target.value)}
+            />
+          </label>
+        )}
         {(type === 'notes' || type === 'ai') && (
           <>
             <label>

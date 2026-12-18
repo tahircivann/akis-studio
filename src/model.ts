@@ -49,9 +49,17 @@ export type Scene = Story['scenes'][number] & {
   trim?: number
   gain?: number
   cues?: Cue[]
+  part?: 'opening'
 }
 export type Card = Story['cards'][number] & { level: number; due: number; misses?: number }
-export type Project = { id: string; name: string; scenes: Scene[]; cards: Card[]; updated: number }
+export type Project = {
+  id: string
+  name: string
+  scenes: Scene[]
+  cards: Card[]
+  updated: number
+  plan?: import('./plan.ts').Plan
+}
 export const uid = () => crypto.randomUUID()
 export function makeProject(name: string, story: Story): Project {
   return {
@@ -93,11 +101,16 @@ const compact = (s: string) =>
     .normalize('NFKD')
     .replace(/ı/g, 'i')
     .replace(/[^\p{L}\p{N}]/gu, '')
-export function risk(value: string, extra = '') {
+function blockedName(value: string, extra: string) {
   const cleaned = compact(value)
   const blocked = extra.split(/[,\n]/).map(compact).filter(Boolean)
-  if (blocked.some((w) => cleaned.includes(w)))
-    return 'Yasaklı bir ad bulundu. Özel adları genel terimlerle değiştir.'
+  return blocked.some((w) => cleaned.includes(w))
+    ? 'Yasaklı bir ad bulundu. Özel adları genel terimlerle değiştir.'
+    : ''
+}
+export function risk(value: string, extra = '') {
+  const name = blockedName(value, extra)
+  if (name) return name
   if (
     /https?:\/\/|www\.|git@|\b[\w.-]+@[\w.-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:sk-|gh[pousr]_|AKIA|eyJ)[\w-]{8,}|(?:password|token|key|secret|parola|şifre)\s*[:=]\s*\S+|Bearer\s+\S+|\/\w+\/\w+/i.test(
       value,
@@ -107,13 +120,26 @@ export function risk(value: string, extra = '') {
   return ''
 }
 export function checkProject(p: Project, extra: string) {
-  return risk(
-    [
-      p.name,
-      ...p.scenes.flatMap((s) => [s.title, s.notes, ...(s.cues ?? []).map((c) => c.text)]),
-      ...p.cards.flatMap((c) => [c.q, c.a]),
-    ].join('\n'),
-    extra,
+  const plan = p.plan
+  // Plan sources are public references, so only the blocked names apply to them.
+  const sources = plan?.cards.map((c) => c.source).join('\n') ?? ''
+  return (
+    risk(
+      [
+        p.name,
+        ...p.scenes.flatMap((s) => [s.title, s.notes, ...(s.cues ?? []).map((c) => c.text)]),
+        ...p.cards.flatMap((c) => [c.q, c.a]),
+        ...(plan
+          ? [
+              plan.question,
+              plan.audience,
+              ...plan.cards.flatMap((c) => [c.title, c.note]),
+              ...plan.openings.flatMap((o) => [o.title, o.hook, o.cover]),
+            ]
+          : []),
+      ].join('\n'),
+      extra,
+    ) || blockedName(sources, extra)
   )
 }
 type Row = [Kind, string, number, string]
