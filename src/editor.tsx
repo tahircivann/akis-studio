@@ -1159,7 +1159,7 @@ export function Editor({
           offset={offset}
           extra={settings.extra}
           close={close}
-          apply={(diagram) => patch({ diagram }, s.id + 'diagram')}
+          apply={(diagram, marks) => patch(marks ? { diagram, marks } : { diagram }, s.id + 'diagram')}
         />
       )}
       {dialog === 'code' && (
