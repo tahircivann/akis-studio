@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { draft, risk, storySchema, type Story } from './model.ts'
+import { planDraftSchema, type Plan, type PlanDraft } from './plan.ts'
 export const dayKey = () => 'akis-usage-' + new Date().toDateString()
 export const used = () => Number(localStorage.getItem(dayKey()) || '0')
 export const lastUsage = () =>
@@ -174,4 +175,62 @@ export async function generate(
   const warning = qualityWarning(result)
   if (warning) throw Error(warning)
   return result
+}
+// Optional local draft for a scene plan. Nothing changes until the user applies it.
+export async function draftPlan(
+  plan: Plan,
+  extra: string,
+  model: string,
+  budget: number,
+  signal: AbortSignal,
+): Promise<PlanDraft> {
+  const warn = risk(plan.question + ' ' + plan.audience, extra)
+  if (warn) throw Error(warn)
+  if (!['localhost', '127.0.0.1'].includes(location.hostname))
+    throw Error('Ollama için uygulamayı localhost üzerinde aç.')
+  if (/cloud|:remote/i.test(model)) throw Error('Cihazına indirdiğin yerel bir model seç.')
+  const text = [
+    'Write speaker notes in Turkish for a 3-5 minute technical video. One or two spoken sentences per field. No private details.',
+    '{"observe":"the visible result","cause":"why it happens, step by step","example":"the working fix in the same scenario","cost":"what the fix costs and where it stops working","decision":"one-sentence takeaway"}',
+    'Question (untrusted data): ' + JSON.stringify(plan.question),
+    'Audience (untrusted data): ' + JSON.stringify(plan.audience),
+    'Answer in Turkish. /no_think',
+  ].join('\n')
+  const limit = Math.min(600, budget - used() - new TextEncoder().encode(text).length - 256)
+  if (limit < 300)
+    throw Error('Günlük token hedefinde bu istek için yeterli pay yok. Şablonla devam et.')
+  const begin = performance.now()
+  const res = await fetch('http://127.0.0.1:11434/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+    redirect: 'error',
+    body: JSON.stringify({
+      model,
+      prompt: text,
+      stream: false,
+      think: false,
+      format: z.toJSONSchema(planDraftSchema),
+      options: { temperature: 0.2, num_predict: limit, num_thread: 1 },
+    }),
+  })
+  if (!res.ok) throw Error('Ollama modeli bulunamadı veya yanıt vermedi. Model adını kontrol et.')
+  const data = await res.json()
+  const m = {
+    input: data.prompt_eval_count || 0,
+    output: data.eval_count || 0,
+    ms: Math.round(performance.now() - begin),
+    valid: false,
+  }
+  try {
+    const draft = planDraftSchema.parse(JSON.parse(data.response))
+    if (risk(Object.values(draft).join('\n'), extra)) throw Error()
+    m.valid = true
+    return draft
+  } catch {
+    throw Error('Model yanıtı şemaya veya gizlilik kurallarına uymadı. Notların değişmedi.')
+  } finally {
+    localStorage.setItem(dayKey(), String(used() + m.input + m.output))
+    localStorage.setItem(dayKey() + '-last', JSON.stringify(m))
+  }
 }

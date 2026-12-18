@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { clipMarks, type Mark } from './marks.ts'
+import { secretInCode, clipCode, type Code } from './code.ts'
 export const templates = {
   flow: 'İstek akışı',
   cache: 'Önbellek katmanı',
@@ -49,9 +51,28 @@ export type Scene = Story['scenes'][number] & {
   trim?: number
   gain?: number
   cues?: Cue[]
+  marks?: Mark[]
+  code?: Code
+  part?: 'opening'
+  // Simulated numbers are labelled on screen.
+  sim?: boolean
+  // Channel style override for this scene. The resolved style is passed to the renderer as look.
+  theme?: string
+  look?: string
 }
 export type Card = Story['cards'][number] & { level: number; due: number; misses?: number }
-export type Project = { id: string; name: string; scenes: Scene[]; cards: Card[]; updated: number }
+export type Project = {
+  id: string
+  name: string
+  scenes: Scene[]
+  cards: Card[]
+  updated: number
+  plan?: import('./plan.ts').Plan
+  theme?: string
+}
+// Attach the style each scene is drawn with: its own override, else the project style.
+export const styled = (p: Pick<Project, 'theme'>, ss: Scene[]) =>
+  ss.map((s) => ({ ...s, look: s.theme ?? p.theme }))
 export const uid = () => crypto.randomUUID()
 export function makeProject(name: string, story: Story): Project {
   return {
@@ -93,11 +114,16 @@ const compact = (s: string) =>
     .normalize('NFKD')
     .replace(/ı/g, 'i')
     .replace(/[^\p{L}\p{N}]/gu, '')
-export function risk(value: string, extra = '') {
+function blockedName(value: string, extra: string) {
   const cleaned = compact(value)
   const blocked = extra.split(/[,\n]/).map(compact).filter(Boolean)
-  if (blocked.some((w) => cleaned.includes(w)))
-    return 'Yasaklı bir ad bulundu. Özel adları genel terimlerle değiştir.'
+  return blocked.some((w) => cleaned.includes(w))
+    ? 'Yasaklı bir ad bulundu. Özel adları genel terimlerle değiştir.'
+    : ''
+}
+export function risk(value: string, extra = '') {
+  const name = blockedName(value, extra)
+  if (name) return name
   if (
     /https?:\/\/|www\.|git@|\b[\w.-]+@[\w.-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:sk-|gh[pousr]_|AKIA|eyJ)[\w-]{8,}|(?:password|token|key|secret|parola|şifre)\s*[:=]\s*\S+|Bearer\s+\S+|\/\w+\/\w+/i.test(
       value,
@@ -107,13 +133,32 @@ export function risk(value: string, extra = '') {
   return ''
 }
 export function checkProject(p: Project, extra: string) {
-  return risk(
-    [
-      p.name,
-      ...p.scenes.flatMap((s) => [s.title, s.notes, ...(s.cues ?? []).map((c) => c.text)]),
-      ...p.cards.flatMap((c) => [c.q, c.a]),
-    ].join('\n'),
-    extra,
+  const plan = p.plan
+  // Plan sources are public references, so only the blocked names apply to them.
+  const sources = plan?.cards.map((c) => c.source).join('\n') ?? ''
+  return (
+    risk(
+      [
+        p.name,
+        ...p.scenes.flatMap((s) => [s.title, s.notes, ...(s.cues ?? []).map((c) => c.text)]),
+        ...p.cards.flatMap((c) => [c.q, c.a]),
+        ...(plan
+          ? [
+              plan.question,
+              plan.audience,
+              ...plan.cards.flatMap((c) => [c.title, c.note]),
+              ...plan.openings.flatMap((o) => [o.title, o.hook, o.cover]),
+            ]
+          : []),
+      ].join('\n'),
+      extra,
+    ) ||
+    blockedName(sources, extra) ||
+    // Code keeps routes and paths, so it uses the narrower secret check.
+    p.scenes
+      .map((s) => (s.code ? secretInCode(s.code.text) || blockedName(s.code.text, extra) : ''))
+      .find(Boolean) ||
+    ''
   )
 }
 type Row = [Kind, string, number, string]
@@ -388,11 +433,19 @@ export function splitScene(scenes: Scene[], index: number, offset: number) {
     id: uid(),
     seconds: tick(scene.seconds - left),
     cues: clipCues(scene.cues, left, tick(scene.seconds - left)),
+    marks: clipMarks(scene.marks, left, tick(scene.seconds - left)),
+    code: clipCode(scene.code, left, tick(scene.seconds - left)),
     trim: scene.voice ? Math.min(600, (scene.trim || 0) + left) : 0,
   }
   return [
     ...scenes.slice(0, index),
-    { ...scene, seconds: left, cues: clipCues(scene.cues, 0, left) },
+    {
+      ...scene,
+      seconds: left,
+      cues: clipCues(scene.cues, 0, left),
+      marks: clipMarks(scene.marks, 0, left),
+      code: clipCode(scene.code, 0, left),
+    },
     right,
     ...scenes.slice(index + 1),
   ]
@@ -460,4 +513,55 @@ export function dueCards(projects: Project[], now = Date.now()) {
     .flatMap((p) => p.cards.map((card, index) => ({ id: p.id, index, card })))
     .filter((r) => r.card.due <= now)
     .sort((a, b) => a.card.due - b.card.due)
+}
+
+// Cut a sentence out of a scene, or replace it with a new reading, without touching the original
+// audio. The scene is split around the range, so later captions, marks and chapters keep their
+// place relative to the audio and move by the same amount in the video.
+export function replaceRange(
+  scenes: Scene[],
+  index: number,
+  from: number,
+  to: number,
+  reading?: { voice: Blob; seconds: number },
+) {
+  const s = scenes[index]
+  from = tick(Math.max(0, from))
+  to = tick(Math.min(s.seconds, to))
+  if (to - from < 0.1) return null
+  // Everything that sits inside the range, or is cut through by its edges, is reported before applying.
+  const inside = (t: number) => t >= from && t < to
+  const conflicts = {
+    cues: (s.cues ?? []).filter((c) => c.from < to && c.to > from),
+    split: (s.cues ?? []).filter((c) => (c.from < from && c.to > from) || (c.from < to && c.to > to)),
+    marks: (s.marks ?? []).filter((m) => inside(m.t)),
+    links: (s.code?.links ?? []).filter((l) => inside(l.t)),
+  }
+  let next = to < s.seconds ? splitScene(scenes, index, to) : scenes
+  let middle = index
+  if (from > 0) {
+    next = splitScene(next, index, from)
+    middle = index + 1
+  }
+  const text = conflicts.cues
+    .map((c) => c.text)
+    .join(' ')
+    .slice(0, 150)
+  const replaced: Scene | null = !reading
+    ? null
+    : {
+        ...next[middle],
+        voice: reading.voice,
+        trim: 0,
+        gain: 1,
+        seconds: tick(Math.min(600, Math.max(0.1, reading.seconds))),
+        cues: text ? [{ from: 0, to: tick(Math.min(600, Math.max(0.1, reading.seconds))), text }] : [],
+        marks: [],
+        code: next[middle].code && { ...next[middle].code!, links: [] },
+      }
+  const out = replaced
+    ? next.map((x, i) => (i === middle ? replaced : x))
+    : next.filter((_, i) => i !== middle)
+  if (out.length > 40) return null
+  return { scenes: out, conflicts, delta: tick((replaced?.seconds ?? 0) - (to - from)), at: middle }
 }
