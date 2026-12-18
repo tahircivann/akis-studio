@@ -16,7 +16,7 @@ import { SentencePanel } from './sentence'
 import { StylePanel } from './stylepanel'
 import { DiagramPanel } from './diagrampanel'
 import { meter } from './metrics'
-import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useMemo, useEffect, useRef, useState, lazy, Suspense, type CSSProperties } from 'react'
 import {
   Undo2,
   Redo2,
@@ -56,6 +56,7 @@ import {
   Flag,
   Code2,
   Workflow,
+  FileCode,
   TextSelect,
   Palette,
 } from 'lucide-react'
@@ -77,6 +78,8 @@ import { prepareVoice, playVoices, decode } from './media'
 import { download } from './storage'
 import { type Settings } from './sections'
 import { Art, Select, Dialog, EditableName, Confirm } from './ui'
+// The YAML window and its parser load on first use.
+const YamlPanel = lazy(() => import('./yamlpanel').then((m) => ({ default: m.YamlPanel })))
 type Props = {
   vertical: boolean
   setVertical: (next: boolean) => void
@@ -941,6 +944,15 @@ export function Editor({
             </button>
             <button
               className="add captionsBtn"
+              title="Projeyi YAML olarak düzenle"
+              disabled={disabled}
+              onClick={() => show('yaml')}
+            >
+              <FileCode />
+              <span>YAML</span>
+            </button>
+            <button
+              className="add captionsBtn"
               title="Kod"
               disabled={disabled}
               onClick={() => show('code')}
@@ -1126,6 +1138,19 @@ export function Editor({
             seek(duration(scenes.slice(0, at)))
           }}
         />
+      )}
+      {dialog === 'yaml' && (
+        <Suspense fallback={null}>
+          <YamlPanel
+            project={p}
+            extra={settings.extra}
+            close={close}
+            apply={(next) => {
+              change(next)
+              seek(Math.min(pos, duration(next.scenes)))
+            }}
+          />
+        </Suspense>
       )}
       {dialog === 'diagram' && (
         <DiagramPanel

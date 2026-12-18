@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { parse as parseYaml } from 'yaml'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
@@ -236,13 +237,15 @@ try {
   const backup = dir + 'demo-project.akis'
   await (await download).saveAs(backup)
   const files = unzipSync(readFileSync(backup))
-  const stored = JSON.parse(strFromU8(files['project.json'])).scenes[1]
+  // Backups hold the project as YAML, with each recording under the name it uses.
+  const stored = parseYaml(strFromU8(files['project.yaml'])).scenes[1]
   assert.equal(stored.demo.camera.start, 3)
   assert.equal(stored.demo.camera.end, 17)
   assert.equal(stored.demo.camera.zoom, 2.3)
   assert.ok(stored.demo.camera.to.x - stored.demo.camera.from.x > 0.3)
-  assert.ok(!stored.demo.video)
-  writeFileSync(dir + 'demo-sanitized.webm', files['1.demo'])
+  assert.equal(stored.demo.video, 'demo-02.webm')
+  assert.ok(!Object.keys(files).some((f) => f === 'project.json' || /\.demo$/.test(f)))
+  writeFileSync(dir + 'demo-sanitized.webm', files['demo-02.webm'])
   const masked = rgb(dir + 'demo-sanitized.webm', 1130, 55)
   assert.ok(
     masked.every((channel) => channel < 35),

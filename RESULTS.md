@@ -169,6 +169,30 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - Düğüm durumlarına "✓ tamam" eklendi.
 - Kare testi 88 kare: önceki 84 değişmedi, 4 yeni "olaylar" karesi eklendi. 76 birim testi ve tarayıcı uçtan uca testleri geçti.
 
+## S38 · YAML ile proje
+
+- Projenin tamamı tek bir YAML dosyasıyla yönetilebiliyor: sahneler, diyagram, alanlar, trafik, olaylar, kod paneli, altyazılar, kartlar ve plan. Ses ve demo kayıtları YAML'da adla gösteriliyor (`ses-01.webm`).
+- İçe aktarma mevcut şemalarla doğrulanıyor. Hatalar Türkçe ve satır numaralı ("12. satır · Sahne 1 · olay 1 · Odak · "c" düğümü yok"). Yakalananlar:
+  - YAML sözdizimi ve tekrar eden anahtar;
+  - yanlış değer türü;
+  - bilinmeyen olay türü;
+  - sahne bittikten sonraki olay;
+  - çakışan altyazı;
+  - olmayan düğüme ya da bağlantıya işaret eden olay.
+
+  Hata varken hiçbir şey uygulanmıyor.
+- Kısa yazımlar:
+  - olaylar: `focus: düğüm`, `send: a -> b`, `state: düğüm` + `is`, `note` + `text`, `count` + `value`;
+  - bağlantılar: `a -> b`;
+  - düğümler için varsayılan parça, renk ve boyut.
+
+  Kimlikler kendiliğinden üretiliyor.
+- Gidiş-dönüş testi: dışa aktar → içe aktar aynı projeyi, ikinci dışa aktarma da birebir aynı metni veriyor.
+- Stüdyoda **YAML** penceresi var. Yazdıkça hatalar satır bağlantısıyla gösteriliyor ve imlecin olduğu sahne 16:9 ile 9:16'da önizleniyor. Gizlilik ve okunurluk denetimleri çalışıyor. Bulunamayan kayıtlar uygulanmadan önce listeleniyor. Değişiklik geri alınabiliyor.
+- Kütüphane `.yaml` dosyasını açıyor ve YAML indirebiliyor. `.akis` yedeği artık `project.yaml` ile adıyla duran kayıtlardan oluşuyor. Açılıp düzenlenen ve yeniden (deflate ile) sıkıştırılan yedek de açılıyor. Eski JSON yedekleri değişmeden açılıyor.
+- YAML kodu yalnızca gerektiğinde yükleniyor. Ana paket 12 KB büyüdü, ayrı YAML parçası 104 KB.
+- 83 birim testi ve kare testi (88 kare, değişmedi) geçti. Tarayıcı uçtan uca, demo, gizlilik ve Shorts testleri de geçti; bunlar yedek alıp geri açmayı da kapsıyor.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

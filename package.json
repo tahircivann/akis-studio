@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/model.test.mjs tests/plan.test.mjs tests/marks.test.mjs tests/code.test.mjs tests/terms.test.mjs tests/sentence.test.mjs tests/theme.test.mjs tests/pilots.test.mjs tests/diagram.test.mjs tests/traffic.test.mjs tests/events.test.mjs",
+    "test": "node --experimental-strip-types --test tests/model.test.mjs tests/plan.test.mjs tests/marks.test.mjs tests/code.test.mjs tests/terms.test.mjs tests/sentence.test.mjs tests/theme.test.mjs tests/pilots.test.mjs tests/diagram.test.mjs tests/traffic.test.mjs tests/events.test.mjs tests/yaml.test.mjs",
     "e2e": "node tests/browser.mjs",
     "start": "node start.mjs",
     "prebuild": "node scripts/models.mjs",
@@ -38,6 +38,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",
+    "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

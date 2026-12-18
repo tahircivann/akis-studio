@@ -870,6 +870,7 @@ progress {
   color: #ffaf91;
   gap: 10px;
   font-size: 13px;
+  white-space: pre-line;
 }
 main > .warn {
   padding: 0 0 12px;
@@ -2244,4 +2245,19 @@ dialog.wide .diagramEdit textarea.mono {
   .diagramEdit {
     grid-template-columns: 1fr;
   }
+}
+
+.yamlIssues {
+  margin: 0;
+  padding-left: 4px;
+  list-style: none;
+}
+.yamlIssues button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

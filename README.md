@@ -81,6 +81,42 @@ Veri katmanı | Veritabanında benzersizlik kısıtı eşzamanlı istekleri nas�
 - **Projelerim → Yedek indir** ile `.akis` dosyası al. **Yedek aç** içeriği ayrı proje olarak ekler. Yedekler konuşma notlarını, orijinal sesleri ve kartları içerir. Bunları herkese açık bir depoya koyma.
 - Her tarayıcı ve site kökeninin deposu ayrıdır. localhost, 127.0.0.1, farklı portlar ve GitHub Pages arasında taşımak için yedek kullan. Aynı alan adındaki farklı GitHub Pages yolları depolamayı paylaşabilir. Başka uygulamaların erişmesinden endişe ediyorsan yerel sürümü kullan.
 
+## YAML ile proje
+
+Projenin tamamı tek bir YAML dosyasıyla yönetilebilir: sahneler, diyagram, alanlar, trafik, olaylar, kod paneli, altyazılar ve kartlar.
+
+- Stüdyoda **YAML** düğmesi projeyi metin olarak açar. Yazdıkça hatalar satır numarasıyla gösterilir ve imlecin bulunduğu sahne 16:9 ile 9:16'da önizlenir. Gizlilik ve okunurluk denetimleri burada da çalışır. Geçersiz metin uygulanmaz.
+- **Projelerim → YAML indir** yalnızca metni indirir. **Yedek aç** `.yaml` dosyasını da açar; kayıtlar bu durumda gelmez.
+- `.akis` yedeği artık bir `project.yaml` ve yanında adıyla duran kayıtlardan oluşur (`ses-01.webm`, `demo-02.webm`). Zip açılıp YAML düzenlenebilir ve tekrar sıkıştırılabilir. Eski yedekler de açılır.
+- Elle yazmak için kısa yazımlar var. Kimlikler kendiliğinden üretilir; düğümde `item`, `hue` ve `scale` verilmezse `rack`, `blue` ve `0.6` kullanılır.
+
+```yaml
+name: İki depodan güvenli silme
+scenes:
+  - title: Önce kuru çalıştır
+    kind: flow
+    seconds: 10
+    voice: ses-01.webm        # isteğe bağlı, yedekteki dosyanın adı
+    diagram:
+      nodes:
+        - { id: tool, item: worker, hue: green, x: 450, y: 450, label: Silme aracı }
+        - { id: db, item: data, x: 1150, y: 450, label: Veritabanı }
+      edges:
+        - tool -> db
+      groups:
+        - { id: cloud, label: Bulut projesi, hue: purple, nodes: [db] }
+    events:
+      - { t: 0.5, focus: tool }
+      - { t: 1.0, note: tool, text: Önce kuru çalıştır }
+      - { t: 2.0, send: tool -> db, text: SQL }
+      - { t: 3.0, count: Silinecek satır, value: 1240 }
+      - { t: 4.0, state: db, is: ok }   # slow, fail, ok ya da none
+      - { t: 6.0, focus: null }         # odağı kaldır
+      - { t: 7.0, type: hold }          # istek senaryosu işaretleri: request, timeout, retry, success, hold
+cards:
+  - { q: Neden önce kuru çalıştırma?, a: Silinecekleri önce görmek için. }
+```
+
 ## İsteğe bağlı Ollama
 
 Sadece localhost ve 127.0.0.1 üzerinden açılan sürümde etkin. Şablonlarla çalışmak hiçbir token harcamaz. Yerel model gerekiyorsa güncel Ollama kur, `ollama pull qwen3:4b` ile modeli indir ve Ollama servisini başlat. **Ayarlar** bölümünde model adıyla günlük token hedefini belirle. **Yeni proje → Ollama ile taslak oluştur** seç. Yalnızca cihazda çalışan modelleri kullan. Onayladığın başlık ve notlar yerel Ollama servisine gider. Ses gönderilmez.
