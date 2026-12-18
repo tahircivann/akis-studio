@@ -12,6 +12,10 @@ import {
   type DiagramNode,
   type Diagram,
   type Item,
+  edgeMid,
+  edgeFont,
+  groupBoxes,
+  groupFont,
 } from './diagram.ts'
 import { backoffMarks, diagramState, type DiagramState, type Mark } from './marks.ts'
 import { type Theme, theme } from './theme.ts'
@@ -452,6 +456,84 @@ function device(
       10,
     )
     circle(c, 0, cy, 9, col)
+  } else if (type === 'terminal') {
+    // A standing screen with a prompt.
+    slab(
+      232,
+      150,
+      186,
+      158,
+      gradient(c, -120, -260, 120, -200, tint(0.05), tint(-0.35)),
+      shade(150),
+      tint(0.2),
+      10,
+    )
+    const f = (x: number, y: number) => pt(x, 76, y)
+    poly(c, [f(-96, 172), f(96, 172), f(96, 44), f(-96, 44)], '#060a14', col, 2, 6)
+    c.shadowColor = col
+    c.shadowBlur = 12
+    line(c, [f(-74, 140), f(-44, 112), f(-74, 84)], '#d9fbff', 8)
+    line(c, [f(-26, 76), f(30, 76)], '#d9fbff', 8)
+    c.shadowBlur = 0
+  } else if (type === 'file') {
+    // A page with a folded corner and a few lines of text, facing the viewer.
+    const top = pt(0, 0, 24)[1]
+    const [w, h, fold] = [150, 196, 44]
+    const x0 = -w / 2,
+      y0 = top - 16 - h
+    c.shadowColor = col
+    c.shadowBlur = 16
+    poly(
+      c,
+      [
+        [x0, y0],
+        [x0 + w - fold, y0],
+        [x0 + w, y0 + fold],
+        [x0 + w, y0 + h],
+        [x0, y0 + h],
+      ],
+      gradient(c, x0, y0, x0 + w, y0 + h, '#fbfdff', tint(0.55)),
+      tint(0.1),
+      2,
+      4,
+    )
+    c.shadowBlur = 0
+    poly(
+      c,
+      [
+        [x0 + w - fold, y0],
+        [x0 + w - fold, y0 + fold],
+        [x0 + w, y0 + fold],
+      ],
+      tint(0.2),
+    )
+    for (let i = 0; i < 5; i++)
+      line(
+        c,
+        [
+          [x0 + 22, y0 + 74 + i * 24],
+          [x0 + w - (i % 2 ? 46 : 24), y0 + 74 + i * 24],
+        ],
+        tint(-0.35),
+        7,
+      )
+  } else if (type === 'cloud') {
+    // A cloud outline above the plinth.
+    const top = pt(0, 0, 24)[1] - 120
+    c.shadowColor = col
+    c.shadowBlur = 20
+    c.beginPath()
+    c.moveTo(-118, top + 52)
+    c.arc(-70, top + 4, 52, Math.PI * 0.62, Math.PI * 1.55)
+    c.arc(4, top - 30, 74, Math.PI * 1.12, Math.PI * 1.92)
+    c.arc(80, top + 14, 50, Math.PI * 1.45, Math.PI * 0.4)
+    c.closePath()
+    c.fillStyle = gradient(c, -120, top - 100, 120, top + 60, tint(0.45), col, tint(-0.35))
+    c.fill()
+    c.shadowBlur = 0
+    c.strokeStyle = tint(0.5)
+    c.lineWidth = 2.5
+    c.stroke()
   } else {
     for (let i = 0; i < 3; i++) slab(138, 138, 84 + i * 63, 48, tint(-0.2), shade(86), col)
     if (type === 'load') {
@@ -628,6 +710,38 @@ export function sceneMarks(scene: Scene): Mark[] | null {
 function label(scene: Scene, time: number) {
   const marks = sceneMarks(scene)
   return marks ? diagramState(marks, time).label : status(scene.kind, time)
+}
+// Edge labels are horizontal pills on the middle of the edge. They are drawn each frame,
+// after the moving dots and packets, so a dot never covers the words.
+function edgePills(
+  c: CanvasRenderingContext2D,
+  d: Diagram,
+  edges: Node[][],
+  vertical: boolean,
+  look: Theme,
+): void {
+  d.edges.forEach((e, i) => {
+    if (!e.label) return
+    const [a, b] = edges[i]
+    const m = edgeMid({ x: a[2], y: a[3] }, { x: b[2], y: b[3] })
+    const size = edgeFont(vertical)
+    c.save()
+    c.globalAlpha = 1
+    c.font = '600 ' + size + 'px Inter'
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    const w = Math.min(420, c.measureText(e.label).width) + 24
+    c.fillStyle = look.panel + 'e6'
+    c.strokeStyle = mix(a[1], -0.2) + 'aa'
+    c.lineWidth = 1.5
+    c.beginPath()
+    c.roundRect(m.x - w / 2, m.y - size / 2 - 6, w, size + 12, (size + 12) / 2)
+    c.fill()
+    c.stroke()
+    c.fillStyle = look.label
+    c.fillText(e.label, m.x, m.y + 1, 420)
+    c.restore()
+  })
 }
 function badge(
   c: C,
@@ -1023,6 +1137,27 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         base.translate(box[0], box[1])
         base.scale(box[2], box[2])
       }
+      // Groups sit behind everything else in the diagram.
+      for (const g of groupBoxes(d, vertical, !!label(scene, time) || !!d.traffic?.length)) {
+        const col = palette[g.hue]
+        base.save()
+        base.globalAlpha = 1
+        base.fillStyle = col + (g.depth ? '14' : '0d')
+        base.strokeStyle = col + '8c'
+        base.lineWidth = 2.5
+        base.setLineDash([12, 9])
+        base.beginPath()
+        base.roundRect(g.x, g.y, g.w, g.h, 22)
+        base.fill()
+        base.stroke()
+        base.setLineDash([])
+        if (!thumb) {
+          base.font = '700 ' + groupFont(vertical) + 'px Inter'
+          base.textAlign = 'left'
+          haloText(base, g.label, g.x + 20, g.y + groupFont(vertical) + 12, col, look.bg, g.w - 40)
+        }
+        base.restore()
+      }
       edges.forEach(([a, b], i) => {
         base.globalAlpha = cut[i] ? 0.13 : 1
         link(base, a, b, 0, true)
@@ -1144,6 +1279,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       }
       c.globalAlpha = 1
     }
+    if (!thumb) edgePills(c, d, edges, vertical, look)
     if (nodes.length < 2 && !thumb) {
       const x = 800 + Math.sin(time * 1.6) * 200
       glow(c, x, 405, 260, green, 0.07)

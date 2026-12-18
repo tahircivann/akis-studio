@@ -15,6 +15,9 @@ export const items = [
   'user',
   'lock',
   'clock',
+  'terminal',
+  'file',
+  'cloud',
 ] as const
 export type Item = (typeof items)[number]
 export const itemNames: Record<Item, string> = {
@@ -28,6 +31,9 @@ export const itemNames: Record<Item, string> = {
   user: 'Kullanıcı',
   lock: 'Kilit',
   clock: 'Saat',
+  terminal: 'Terminal',
+  file: 'Dosya',
+  cloud: 'Bulut',
 }
 // A node's health. Normal needs no field; slow and failed nodes change colour and get a symbol.
 export const states = ['slow', 'fail'] as const
@@ -44,7 +50,16 @@ export const palette = {
 export type Hue = keyof typeof palette
 const hues = Object.keys(palette) as [Hue, ...Hue[]]
 
-export const limits = { nodes: 40, edges: 80, label: 32, flows: 8, packets: 5000, total: 10000 }
+export const limits = {
+  nodes: 40,
+  edges: 80,
+  label: 32,
+  edgeLabel: 28,
+  groups: 12,
+  flows: 8,
+  packets: 5000,
+  total: 10000,
+}
 const id = z.string().regex(/^[a-z0-9_-]{1,24}$/)
 const placed = { x: z.number().min(0).max(1600), y: z.number().min(0).max(900) }
 export const nodeSchema = z.object({
@@ -57,7 +72,22 @@ export const nodeSchema = z.object({
   faded: z.boolean().optional(),
   state: z.enum(states).optional(),
 })
-export const edgeSchema = z.object({ from: id, to: id, blocked: z.boolean().optional() })
+export const edgeSchema = z.object({
+  from: id,
+  to: id,
+  blocked: z.boolean().optional(),
+  // A short note on the edge, such as the network path or the identity used.
+  label: z.string().trim().min(1).max(limits.edgeLabel).optional(),
+})
+// A boundary around nodes, such as a local machine or a cloud project. A group may sit
+// inside one other group, so nesting stops at two levels.
+export const groupSchema = z.object({
+  id,
+  label: z.string().trim().min(1).max(limits.edgeLabel),
+  hue: z.enum(hues),
+  nodes: z.array(id).max(limits.nodes),
+  parent: id.optional(),
+})
 const portraitSchema = z.object({
   x: z.number().min(0).max(900),
   y: z.number().min(0).max(1600),
@@ -96,6 +126,7 @@ export const diagramSchema = z
     camera: z.object({ breathe: z.boolean() }).optional(),
     // Many requests at once, generated as events (traffic.ts).
     traffic: z.array(flowSchema).max(limits.flows).optional(),
+    groups: z.array(groupSchema).max(limits.groups).optional(),
   })
   .superRefine((d, ctx) => {
     const ids = new Set<string>()
@@ -140,6 +171,34 @@ export const diagramSchema = z
           code: 'custom',
           message: 'Trafik ' + (i + 1) + ' hata noktası rotada değil: ' + f.fail.at,
         })
+    }
+    const groups = new Map((d.groups ?? []).map((g) => [g.id, g]))
+    const owner = new Map<string, string>()
+    for (const g of d.groups ?? []) {
+      if (groups.get(g.id) !== g)
+        ctx.addIssue({ code: 'custom', message: 'Aynı alan kimliği iki kez: ' + g.id })
+      for (const v of g.nodes) {
+        if (!ids.has(v))
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Alan "' + g.label + '" olmayan düğüm içeriyor: ' + v,
+          })
+        if (owner.has(v)) ctx.addIssue({ code: 'custom', message: 'Düğüm iki alanda birden: ' + v })
+        owner.set(v, g.id)
+      }
+      const parent = g.parent ? groups.get(g.parent) : undefined
+      if (g.parent && (!parent || g.parent === g.id))
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Alan "' + g.label + '" olmayan bir alanın içinde: ' + g.parent,
+        })
+      else if (parent?.parent)
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Alanlar en çok iki seviye iç içe olabilir: ' + g.label,
+        })
+      if (!g.nodes.length && !(d.groups ?? []).some((c) => c.parent === g.id))
+        ctx.addIssue({ code: 'custom', message: 'Alan "' + g.label + '" boş.' })
     }
     if (total > limits.total)
       ctx.addIssue({
@@ -276,7 +335,9 @@ export function portraitLayout(d: Diagram): { x: number; y: number; scale: numbe
   const xs = d.nodes.map((v) => v.x),
     ys = d.nodes.map((v) => v.y)
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-  const a = portraitArea
+  // Groups need room for their frame and title, so their nodes stay further from the edges.
+  const inset = d.groups?.length ? 60 : 0
+  const a = { ...portraitArea, left: portraitArea.left + inset, right: portraitArea.right - inset }
   const fit = (v: number, lo: number, hi: number, from: number, to: number) =>
     hi - lo < 1 ? (from + to) / 2 : from + ((v - lo) / (hi - lo)) * (to - from)
   // Smaller nodes when more of them share the column.
@@ -332,25 +393,151 @@ export function sample(): Diagram {
 // Where node labels land, as the renderer draws them. Width is estimated from the
 // character count, so the check runs without a canvas.
 export type Box = { label: string; x: number; y: number; w: number; h: number }
-export function labelBoxes(d: Diagram, vertical: boolean, status = false): Box[] {
-  const box = (label: string, cx: number, baseline: number, size: number, max: number): Box => {
-    const w = Math.min(max, label.length * size * 0.56)
-    return { label, x: cx - w / 2, y: baseline - size * 0.8, w, h: size }
-  }
-  if (!vertical) return d.nodes.map((n) => box(n.label, n.x, n.y + 134 * n.scale + 34, 33, 1600))
-  const at = portraitLayout(d)
-  const tuned = tunedPortrait(d)
-  return d.nodes.map((n, i) => {
-    const p = { ...at[i] }
-    if (tuned && i === 0 && status) [p.y, p.scale] = [522, 0.72]
-    if (!tuned) return box(n.label, p.x, p.y + 150 * p.scale + 30, 37, 260)
-    if (d.nodes.length === 1) return box(n.label, 450, 1180, 37, 340)
-    if (d.nodes.length === 4 && i >= 2) return box(n.label, p.x, p.y + 135, 37, 300)
-    return box(n.label, p.x < 450 ? 661 : 226, p.y - 32, 37, 340)
+type Spot = { x: number; y: number; scale: number }
+// Where nodes are drawn. In the tuned 9:16 layouts the first node moves up when a status
+// badge is shown, exactly as the renderer does.
+export function positions(d: Diagram, vertical: boolean, status = false): Spot[] {
+  if (!vertical) return d.nodes.map((n) => ({ x: n.x, y: n.y, scale: n.scale }))
+  const at = portraitLayout(d).map((p) => ({ ...p }))
+  if (tunedPortrait(d) && status && at[0]) [at[0].y, at[0].scale] = [522, 0.72]
+  return at
+}
+// Middle of an edge as drawn: the curve through the centre for long left-to-right edges,
+// otherwise the straight midpoint (the edge curve is symmetric about it).
+export function edgeMid(a: { x: number; y: number }, b: { x: number; y: number }) {
+  return b.x - a.x > 920 ? { x: 800, y: 701 } : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
+export const edgeFont = (vertical: boolean) => (vertical ? 28 : 24)
+const textBox = (label: string, cx: number, baseline: number, size: number, max: number): Box => {
+  const w = Math.min(max, label.length * size * 0.56)
+  return { label, x: cx - w / 2, y: baseline - size * 0.8, w, h: size }
+}
+export function edgeLabelBoxes(d: Diagram, vertical: boolean, status = false): Box[] {
+  const at = positions(d, vertical, status)
+  const index = new Map(d.nodes.map((n, i) => [n.id, i]))
+  const size = edgeFont(vertical)
+  return d.edges.flatMap((e) => {
+    if (!e.label) return []
+    const m = edgeMid(at[index.get(e.from)!], at[index.get(e.to)!])
+    const b = textBox(e.label, m.x, m.y + size * 0.35, size, 420)
+    // The pill around the text.
+    return [{ ...b, x: b.x - 12, y: b.y - 6, w: b.w + 24, h: b.h + 12 }]
   })
 }
+export function labelBoxes(d: Diagram, vertical: boolean, status = false): Box[] {
+  const at = positions(d, vertical, status)
+  const tuned = vertical && tunedPortrait(d)
+  const nodes = d.nodes.map((n, i) => {
+    const p = at[i]
+    if (!vertical) return textBox(n.label, n.x, n.y + 134 * n.scale + 34, 33, 1600)
+    if (!tuned) return textBox(n.label, p.x, p.y + 150 * p.scale + 30, 37, 260)
+    if (d.nodes.length === 1) return textBox(n.label, 450, 1180, 37, 340)
+    if (d.nodes.length === 4 && i >= 2) return textBox(n.label, p.x, p.y + 135, 37, 300)
+    return textBox(n.label, p.x < 450 ? 661 : 226, p.y - 32, 37, 340)
+  })
+  return [...nodes, ...edgeLabelBoxes(d, vertical, status)]
+}
+
+export type GroupBox = Box & { id: string; hue: Hue; depth: number }
+export const groupFont = (vertical: boolean) => (vertical ? 28 : 24)
+// Group rectangles, from the nodes they hold, their labels and the groups inside them.
+export function groupBoxes(d: Diagram, vertical: boolean, status = false): GroupBox[] {
+  const groups = d.groups ?? []
+  if (!groups.length) return []
+  const at = positions(d, vertical, status)
+  const labels = labelBoxes(d, vertical, status)
+  const index = new Map(d.nodes.map((n, i) => [n.id, i]))
+  const pad = 22,
+    head = groupFont(vertical) + 22
+  const done = new Map<string, GroupBox>()
+  const union = (bs: Box[]) => {
+    const x = Math.min(...bs.map((b) => b.x)),
+      y = Math.min(...bs.map((b) => b.y))
+    return {
+      x,
+      y,
+      w: Math.max(...bs.map((b) => b.x + b.w)) - x,
+      h: Math.max(...bs.map((b) => b.y + b.h)) - y,
+    }
+  }
+  const build = (g: (typeof groups)[number]): GroupBox => {
+    const hit = done.get(g.id)
+    if (hit) return hit
+    const parts: Box[] = []
+    for (const v of g.nodes) {
+      const i = index.get(v)
+      if (i === undefined) continue
+      const { x, y, scale } = at[i]
+      const top = d.nodes[i].state ? 300 : 270
+      parts.push({
+        label: '',
+        x: x - 150 * scale,
+        y: y - top * scale,
+        w: 300 * scale,
+        h: (top + 80) * scale,
+      })
+      parts.push(labels[i])
+    }
+    for (const c of groups) if (c.parent === g.id) parts.push(build(c))
+    const u = union(parts)
+    const box: GroupBox = {
+      id: g.id,
+      label: g.label,
+      hue: g.hue,
+      depth: g.parent ? 1 : 0,
+      x: u.x - pad,
+      y: u.y - pad - head,
+      w: u.w + pad * 2,
+      h: u.h + pad * 2 + head,
+    }
+    done.set(g.id, box)
+    return box
+  }
+  return groups.map(build)
+}
+// Layout problems with groups, as readable sentences.
+export function groupIssues(d: Diagram, vertical: boolean, status = false): string[] {
+  const boxes = groupBoxes(d, vertical, status)
+  if (!boxes.length) return []
+  const [W, H] = vertical ? [900, 1600] : [1600, 900]
+  const at = positions(d, vertical, status)
+  const out: string[] = []
+  const groups = d.groups ?? []
+  const inside = (g: string, v: string): boolean => {
+    const grp = groups.find((x) => x.id === g)!
+    return grp.nodes.includes(v) || groups.some((c) => c.parent === g && inside(c.id, v))
+  }
+  for (const b of boxes) {
+    if (b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H)
+      out.push('Alan "' + b.label + '" karenin dışına taşıyor')
+    d.nodes.forEach((n, i) => {
+      const p = at[i]
+      if (!inside(b.id, n.id) && p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h)
+        out.push('"' + n.label + '" ait olmadığı "' + b.label + '" alanının içinde görünüyor')
+    })
+  }
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const [p, q] = [boxes[i], boxes[j]]
+      const nested = groups[i].parent === q.id || groups[j].parent === p.id
+      if (!nested && p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h)
+        out.push('Alanlar üst üste biniyor · ' + p.label + ' / ' + q.label)
+    }
+  return out
+}
+// Group titles sit in the top-left corner of each group.
+export function groupTitleBoxes(d: Diagram, vertical: boolean, status = false): Box[] {
+  const size = groupFont(vertical)
+  return groupBoxes(d, vertical, status).map((g) => ({
+    label: g.label,
+    x: g.x + 20,
+    y: g.y + 12,
+    w: Math.min(g.w - 40, g.label.length * size * 0.56),
+    h: size,
+  }))
+}
 export function labelOverlaps(d: Diagram, vertical: boolean, status = false): [string, string][] {
-  const b = labelBoxes(d, vertical, status)
+  const b = [...labelBoxes(d, vertical, status), ...groupTitleBoxes(d, vertical, status)]
   const out: [string, string][] = []
   for (let i = 0; i < b.length; i++)
     for (let j = i + 1; j < b.length; j++) {
@@ -406,5 +593,54 @@ export function rush(): Diagram {
         hue: 'blue',
       },
     ],
+  }
+}
+
+// A command-line tool on a laptop deletes data in two cloud stores. Groups show where each
+// part runs; edge labels show how they connect. Names are generic on purpose.
+export function zones(): Diagram {
+  const n = (id: string, item: Item, hue: Hue, x: number, y: number, label: string): DiagramNode => ({
+    id,
+    item,
+    hue,
+    x,
+    y,
+    scale: 0.46,
+    label,
+  })
+  return {
+    v: 1,
+    nodes: [
+      n('term', 'terminal', 'blue', 175, 330, 'Terminal'),
+      n('tool', 'worker', 'green', 430, 330, 'Silme aracı'),
+      n('manifest', 'file', 'amber', 300, 640, 'Manifest'),
+      n('iam', 'cloud', 'blue', 860, 360, 'Kimlik'),
+      n('warehouse', 'data', 'purple', 1180, 340, 'Analitik depo'),
+      n('db', 'data', 'green', 1180, 650, 'Veritabanı'),
+      n('guard', 'lock', 'red', 860, 660, 'Üretim kilidi'),
+    ],
+    edges: [
+      { from: 'term', to: 'tool', label: 'komut' },
+      { from: 'tool', to: 'manifest', label: 'yazar' },
+      { from: 'tool', to: 'iam', label: 'uygulama kimliği' },
+      { from: 'iam', to: 'warehouse', label: 'SQL işleri' },
+      { from: 'guard', to: 'db', label: 'özel IP · IAM' },
+    ],
+    groups: [
+      { id: 'local', label: 'Yerel makine', hue: 'blue', nodes: ['term', 'tool', 'manifest'] },
+      { id: 'cloud', label: 'Bulut projesi', hue: 'purple', nodes: ['iam', 'warehouse', 'guard'] },
+      { id: 'private', label: 'Özel ağ', hue: 'green', nodes: ['db'], parent: 'cloud' },
+    ],
+    // Rows in 9:16: the local machine on top, the cloud project below it.
+    portrait: [
+      { x: 190, y: 480, scale: 0.42 },
+      { x: 450, y: 480, scale: 0.42 },
+      { x: 710, y: 480, scale: 0.42 },
+      { x: 520, y: 830, scale: 0.42 },
+      { x: 190, y: 830, scale: 0.42 },
+      { x: 560, y: 1130, scale: 0.42 },
+      { x: 190, y: 1130, scale: 0.42 },
+    ],
+    camera: { breathe: true },
   }
 }

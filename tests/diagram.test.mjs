@@ -126,17 +126,20 @@ test('project check rejects an invalid diagram and checks diagram labels', () =>
   assert.match(checkProject(p, 'Ayşe Yılmaz'), /Diyagram/)
 })
 
-test('node library: ten parts and two states, all in the schema', async () => {
-  const { items, states, sample, stateNames } = await import('../src/diagram.ts')
+test('node library: every part and both states, all in the schema', async () => {
+  const { items, states, sample, zones, stateNames } = await import('../src/diagram.ts')
   assert.deepEqual([...items].sort(), [
     'clock',
+    'cloud',
     'data',
+    'file',
     'laptop',
     'load',
     'lock',
     'queue',
     'rack',
     'redis',
+    'terminal',
     'user',
     'worker',
   ])
@@ -146,7 +149,9 @@ test('node library: ten parts and two states, all in the schema', async () => {
   assert.match(stateNames.slow, /yavaş/)
   const s = sample()
   assert.equal(diagramError(s), '')
-  assert.deepEqual(new Set(s.nodes.map((n) => n.item)).size, items.length)
+  // Between them the two samples show every part.
+  const shown = new Set([...s.nodes, ...zones().nodes].map((n) => n.item))
+  assert.equal(shown.size, items.length)
   assert.ok(s.nodes.some((n) => n.state === 'slow') && s.nodes.some((n) => n.state === 'fail'))
   assert.notEqual(diagramError({ ...chain(1), nodes: [node(0, { state: 'down' })] }), '')
 })
@@ -186,4 +191,83 @@ test('the readability audit reports overlapping node labels', async () => {
 test('both channel styles keep node labels and state colours readable', async () => {
   const { themes, lowContrast } = await import('../src/theme.ts')
   for (const t of Object.values(themes)) assert.deepEqual(lowContrast(t), [], t.name)
+})
+
+const grouped = (groups, extra = {}) => ({ ...chain(4), groups, ...extra })
+
+test('S32: group schema rejects broken groups and long edge labels', () => {
+  const g = (id, nodes, more = {}) => ({ id, label: 'Alan ' + id, hue: 'blue', nodes, ...more })
+  assert.equal(diagramError(grouped([g('a', ['n0', 'n1']), g('b', ['n2'], { parent: 'a' })])), '')
+  const bad = [
+    [g('a', ['n0']), g('a', ['n1'])], // duplicate id
+    [g('a', ['n9'])], // unknown node
+    [g('a', ['n0']), g('b', ['n0'])], // node in two groups
+    [g('a', ['n0']), g('b', ['n1'], { parent: 'z' })], // unknown parent
+    [g('a', ['n0']), g('b', ['n1'], { parent: 'a' }), g('c', ['n2'], { parent: 'b' })], // 3 levels
+    [g('a', [])], // empty
+  ]
+  for (const groups of bad) assert.notEqual(diagramError(grouped(groups)), '', JSON.stringify(groups))
+  const labelled = chain(3)
+  labelled.edges[0].label = 'kısa'
+  assert.equal(diagramError(labelled), '')
+  labelled.edges[0].label = 'x'.repeat(limits.edgeLabel + 1)
+  assert.notEqual(diagramError(labelled), '')
+})
+
+test('S32: zones sample is valid and clean in both aspects', async () => {
+  const { zones, labelOverlaps, groupIssues } = await import('../src/diagram.ts')
+  const z = zones()
+  assert.equal(diagramError(z), '')
+  assert.ok(
+    z.groups.some((g) => g.parent),
+    'has a nested group',
+  )
+  assert.ok(
+    z.edges.some((e) => e.label),
+    'has edge labels',
+  )
+  for (const v of [false, true]) {
+    assert.deepEqual(labelOverlaps(z, v), [])
+    assert.deepEqual(groupIssues(z, v), [])
+  }
+})
+
+test('S32: group check finds foreign nodes, overflow and overlapping groups', async () => {
+  const { groupIssues } = await import('../src/diagram.ts')
+  const g = (id, nodes) => ({ id, label: 'Alan ' + id, hue: 'blue', nodes })
+  // n1 sits between n0 and n2, so a group of n0 and n2 swallows it.
+  const swallow = groupIssues(grouped([g('a', ['n0', 'n2'])]), false)
+  assert.ok(
+    swallow.some((t) => /ait olmadığı/.test(t)),
+    swallow.join(),
+  )
+  const edge = {
+    ...grouped([g('a', ['n0'])]),
+    nodes: chain(4).nodes.map((n, i) => (i === 0 ? { ...n, x: 20, y: 20 } : n)),
+  }
+  assert.ok(groupIssues(edge, false).some((t) => /dışına/.test(t)))
+  const near = {
+    ...grouped([g('a', ['n0']), g('b', ['n1'])]),
+    nodes: chain(4).nodes.map((n, i) =>
+      i === 1 ? { ...n, x: n.x - 40 } : i === 0 ? { ...n, x: n.x + 40 } : n,
+    ),
+  }
+  const both = groupIssues(near, false)
+  assert.ok(
+    both.some((t) => /üst üste/.test(t)),
+    both.join(),
+  )
+})
+
+test('S32: the readability audit reports group problems', async () => {
+  const { audit } = await import('../src/readability.ts')
+  const { zones } = await import('../src/diagram.ts')
+  const g = { id: 'a', label: 'Alan', hue: 'blue', nodes: ['n0', 'n2'] }
+  const scene = { id: 'a', kind: 'flow', title: 'Kısa', seconds: 10, notes: '', diagram: grouped([g]) }
+  assert.ok(audit([scene]).some((f) => /ait olmadığı/.test(f.text)))
+  const clean = { ...scene, diagram: zones() }
+  assert.deepEqual(
+    audit([clean]).filter((f) => /Alan|çakışıyor/.test(f.text)),
+    [],
+  )
 })

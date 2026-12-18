@@ -50,7 +50,16 @@ try {
       },
     })
     // Every node part, with a slow and a failed node (S22).
-    const { sample, rush } = await import('/src/diagram.ts')
+    const { sample, rush, zones } = await import('/src/diagram.ts')
+    // Groups, edge labels and the terminal, file and cloud parts (S32).
+    scenes.push({
+      id: 'zones',
+      kind: 'flow',
+      seconds: 10,
+      notes: '',
+      title: 'İki depodan silme · alanlar',
+      diagram: zones(),
+    })
     // 1000 requests with failures and jittered retries, drawn sampled (S23).
     scenes.push({
       id: 'traffic',
