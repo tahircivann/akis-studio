@@ -1761,3 +1761,23 @@ label.inline input {
 .terms input {
   max-width: 180px;
 }
+
+/* Sentence repair */
+.sentences {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  max-height: 200px;
+  overflow: auto;
+}
+.sentences button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  margin-bottom: 4px;
+}
+.sentences button[aria-pressed='true'] {
+  border-color: #439cff;
+  background: #439cff22;
+}

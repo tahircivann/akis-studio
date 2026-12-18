@@ -8,6 +8,7 @@ import { MarkPanel } from './markpanel'
 import { markKeys, markTypes, clipMarks, type Mark, type MarkType } from './marks'
 import { clipCode } from './code'
 import { CodePanel } from './codepanel'
+import { SentencePanel } from './sentence'
 import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowUpFromLine,
@@ -42,6 +43,7 @@ import {
   ListChecks,
   Flag,
   Code2,
+  TextSelect,
 } from 'lucide-react'
 import {
   type Project,
@@ -729,6 +731,15 @@ export function Editor({
             <i />
             <button
               className="add captionsBtn"
+              title="Cümle düzelt"
+              disabled={disabled}
+              onClick={() => show('sentence')}
+            >
+              <TextSelect />
+              <span>Cümle</span>
+            </button>
+            <button
+              className="add captionsBtn"
               title="Kod"
               disabled={disabled}
               onClick={() => show('code')}
@@ -849,6 +860,16 @@ export function Editor({
           start={start}
           close={close}
           apply={(cues) => patch({ cues })}
+        />
+      )}
+      {dialog === 'sentence' && (
+        <SentencePanel
+          scenes={ss}
+          index={index}
+          extra={settings.extra}
+          close={close}
+          editText={(cues) => patch({ cues })}
+          apply={(scenes, at) => update(scenes, at)}
         />
       )}
       {dialog === 'code' && (

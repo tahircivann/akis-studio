@@ -505,3 +505,54 @@ export function dueCards(projects: Project[], now = Date.now()) {
     .filter((r) => r.card.due <= now)
     .sort((a, b) => a.card.due - b.card.due)
 }
+
+// Cut a sentence out of a scene, or replace it with a new reading, without touching the original
+// audio. The scene is split around the range, so later captions, marks and chapters keep their
+// place relative to the audio and move by the same amount in the video.
+export function replaceRange(
+  scenes: Scene[],
+  index: number,
+  from: number,
+  to: number,
+  reading?: { voice: Blob; seconds: number },
+) {
+  const s = scenes[index]
+  from = tick(Math.max(0, from))
+  to = tick(Math.min(s.seconds, to))
+  if (to - from < 0.1) return null
+  // Everything that sits inside the range, or is cut through by its edges, is reported before applying.
+  const inside = (t: number) => t >= from && t < to
+  const conflicts = {
+    cues: (s.cues ?? []).filter((c) => c.from < to && c.to > from),
+    split: (s.cues ?? []).filter((c) => (c.from < from && c.to > from) || (c.from < to && c.to > to)),
+    marks: (s.marks ?? []).filter((m) => inside(m.t)),
+    links: (s.code?.links ?? []).filter((l) => inside(l.t)),
+  }
+  let next = to < s.seconds ? splitScene(scenes, index, to) : scenes
+  let middle = index
+  if (from > 0) {
+    next = splitScene(next, index, from)
+    middle = index + 1
+  }
+  const text = conflicts.cues
+    .map((c) => c.text)
+    .join(' ')
+    .slice(0, 150)
+  const replaced: Scene | null = !reading
+    ? null
+    : {
+        ...next[middle],
+        voice: reading.voice,
+        trim: 0,
+        gain: 1,
+        seconds: tick(Math.min(600, Math.max(0.1, reading.seconds))),
+        cues: text ? [{ from: 0, to: tick(Math.min(600, Math.max(0.1, reading.seconds))), text }] : [],
+        marks: [],
+        code: next[middle].code && { ...next[middle].code!, links: [] },
+      }
+  const out = replaced
+    ? next.map((x, i) => (i === middle ? replaced : x))
+    : next.filter((_, i) => i !== middle)
+  if (out.length > 40) return null
+  return { scenes: out, conflicts, delta: tick((replaced?.seconds ?? 0) - (to - from)), at: middle }
+}
