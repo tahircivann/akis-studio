@@ -1621,3 +1621,68 @@ label.inline {
 label.inline input {
   width: 90px;
 }
+
+/* Narrator marks */
+.markStrip {
+  position: relative;
+  height: 80px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0b0f17;
+  touch-action: none;
+  margin-bottom: 10px;
+}
+.markStrip canvas {
+  width: 100%;
+  height: 100%;
+}
+.markStrip .cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #fff8;
+}
+.markStrip .mark {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: grab;
+  color: #08111f;
+}
+.markStrip .mark.request,
+.markStrip .mark.retry {
+  background: #439cff;
+}
+.markStrip .mark.timeout {
+  background: #ff605e;
+}
+.markStrip .mark.success {
+  background: #38e7b5;
+}
+.markStrip .mark.hold {
+  background: #c9d2e3;
+}
+.markList .row {
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.markList input {
+  width: 90px;
+}
+.markFlash {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #0c1527e6;
+  color: #fff;
+  font-weight: 700;
+}

@@ -2,6 +2,7 @@
 // renderer drives thumbnails, scrubbing and offline WebCodecs frames, even without WebGL.
 import { OrthographicCamera, Vector3, Object3D, CatmullRomCurve3, Vector2, Color } from 'three'
 import { pad, type Scene, type Kind } from './model.ts'
+import { backoffMarks, diagramState, type DiagramState, type Mark } from './marks.ts'
 type C = CanvasRenderingContext2D
 type P = [number, number]
 type Item = 'laptop' | 'rack' | 'data' | 'redis' | 'queue' | 'load'
@@ -474,10 +475,6 @@ function status(kind: Kind, t: number) {
       return '429   ·   ' + (8 - n) + ' sn sonra dene'
     case 'retry':
       return '200 OK   ·   İlk denemede başarı'
-    case 'backoff':
-      return n === 7
-        ? '4. deneme   ·   200 OK'
-        : '503   ·   ' + (n < 1 ? '1 sn' : n < 3 ? '2 sn' : '4 sn') + ' bekle'
     case 'breaker':
       return 'Kapalı   ·   İstek iletildi'
     case 'open':
@@ -517,15 +514,22 @@ function subtitle(c: C, scene: Scene, time: number, portrait: boolean) {
   rows.forEach((v, i) => c.fillText(v, x, y + 6 + h * (i + 0.5), w - 35))
   c.restore()
 }
-function badge(c: C, kind: Kind, time: number, x: number, y: number) {
-  const text = status(kind, time)
+const toneColor = { idle: blue, busy: blue, fail: red, ok: green }
+// Scenes with narrator marks, and the backoff example, follow the marks instead of a loop.
+export function sceneMarks(scene: Scene): Mark[] | null {
+  return scene.marks?.length ? scene.marks : scene.kind === 'backoff' ? backoffMarks() : null
+}
+function label(scene: Scene, time: number) {
+  const marks = sceneMarks(scene)
+  return marks ? diagramState(marks, time).label : status(scene.kind, time)
+}
+function badge(c: C, scene: Scene, time: number, x: number, y: number) {
+  const kind = scene.kind,
+    marks = sceneMarks(scene)
+  const state = marks && diagramState(marks, time)
+  const text = state ? state.label : status(kind, time)
   if (!text) return
-  const color =
-    kind === 'open' || kind === 'throttled'
-      ? red
-      : kind === 'backoff' && Math.floor(time) % 8 !== 7
-        ? amber
-        : green
+  const color = state ? toneColor[state.tone] : kind === 'open' || kind === 'throttled' ? red : green
   c.save()
   c.font = '600 29px Inter'
   c.textAlign = 'center'
@@ -565,6 +569,58 @@ function portraitNodes(nodes: Node[]): Node[] {
     return [type, color, x, y, scale, label]
   })
 }
+function marked(c: C, route: Node[][], st: DiagramState) {
+  const n = route.length
+  const at = st.pulse === null ? -1 : Math.min(n - 1, Math.floor(st.pulse * n))
+  const color = toneColor[st.tone]
+  route.forEach(([a, b], i) => {
+    const active =
+      i === at || (st.pulse === null && st.tone === 'ok') || (st.tone === 'fail' && i === n - 1)
+    if (!active) return
+    const curve = path(a, b)
+    const points = curve.getPoints(32).map((v) => [v.x, v.y] as P)
+    c.save()
+    c.globalAlpha = 0.85
+    if (st.tone === 'fail') c.setLineDash([14, 12])
+    line(c, points, color, 7)
+    c.setLineDash([])
+    // Arrow head in the travel direction, and a short label above the middle of the edge.
+    const toClient = st.returning || st.tone === 'ok'
+    const end = curve.getPointAt(toClient ? 0.12 : 0.88),
+      back = curve.getPointAt(toClient ? 0.2 : 0.8)
+    const angle = Math.atan2(end.y - back.y, end.x - back.x)
+    c.translate(end.x, end.y)
+    c.rotate(angle)
+    poly(
+      c,
+      [
+        [14, 0],
+        [-12, -12],
+        [-12, 12],
+      ],
+      color,
+    )
+    c.restore()
+    const mid = curve.getPointAt(0.5)
+    c.save()
+    c.font = '700 26px Inter'
+    c.textAlign = 'center'
+    c.fillStyle = color
+    c.fillText(
+      st.tone === 'fail' ? '✕ Yanıt yok' : st.returning || st.tone === 'ok' ? '✓ Yanıt' : '→ İstek',
+      mid.x,
+      mid.y - 26,
+    )
+    c.restore()
+  })
+  if (st.pulse === null) return
+  const local = st.pulse * n - at
+  const [a, b] = route[at]
+  const v = path(a, b).getPointAt(Math.max(0, Math.min(1, local)))
+  glow(c, v.x, v.y, 34, color)
+  glow(c, v.x, v.y, 16, mix(color, 0.32))
+  circle(c, v.x, v.y, 7, '#ffffff')
+}
 export function makeRenderer(canvas: HTMLCanvasElement) {
   const vertical = canvas.width < canvas.height
   const w = vertical ? 900 : 1600,
@@ -582,7 +638,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
   }
   return (scene: Scene, index: number, time: number, thumb = false) => {
     const nodes = vertical ? portraitNodes(layouts[scene.kind]) : layouts[scene.kind]
-    if (vertical && status(scene.kind, time)) {
+    if (vertical && label(scene, time)) {
       nodes[0][3] = 522
       nodes[0][4] = 0.72
     }
@@ -632,7 +688,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         base.fillStyle = '#fafcff'
         base.font = '800 52px Manrope'
         const rows = lines(scene.title, 27),
-          step = Math.min(58, Math.floor((status(scene.kind, time) ? 110 : 148) / rows.length))
+          step = Math.min(58, Math.floor((label(scene, time) ? 110 : 148) / rows.length))
         base.font = '800 ' + step * 0.88 + 'px Manrope'
         rows.forEach((r, i) => base.fillText(r, 450, (nodes.length ? 145 : 687) + step * i, 802))
         base.restore()
@@ -667,15 +723,17 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     c.scale(zoom, zoom)
     c.translate(-800, -450)
     c.drawImage(frame, 0, 0, w, h)
-    if (!thumb)
+    const marks = sceneMarks(scene)
+    if (!thumb && marks && edges.length) {
+      // Follow one route through stable nodes: the first edge and any edge that continues it.
+      const route = edges.filter(
+        (e, i) => i === 0 || (e[0] === edges[i - 1][1] && !(blocked && i === 1)),
+      )
+      marked(c, route, diagramState(marks, time))
+    } else if (!thumb)
       edges.forEach(([a, b], i) => {
         if (blocked && i === 1) return
-        if (scene.kind === 'backoff') {
-          const phase = time % 8,
-            attempt = [0, 1, 3, 7].find((n) => phase >= n && phase < n + 0.95)
-          if (attempt === undefined) return
-          link(c, a, b, (phase - attempt) * 2.1 - 1.1)
-        } else link(c, a, b, time + i * 0.24)
+        link(c, a, b, time + i * 0.24)
       })
     if (nodes.length < 2 && !thumb) {
       const x = 800 + Math.sin(time * 1.6) * 200
@@ -683,7 +741,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     }
     c.restore()
     if (!thumb) {
-      badge(c, scene.kind, time, w / 2, vertical ? 275 : 739)
+      badge(c, scene, time, w / 2, vertical ? 275 : 739)
       subtitle(c, scene, time, vertical)
     }
   }

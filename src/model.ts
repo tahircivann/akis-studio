@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { clipMarks, type Mark } from './marks.ts'
 export const templates = {
   flow: 'İstek akışı',
   cache: 'Önbellek katmanı',
@@ -49,6 +50,7 @@ export type Scene = Story['scenes'][number] & {
   trim?: number
   gain?: number
   cues?: Cue[]
+  marks?: Mark[]
   part?: 'opening'
 }
 export type Card = Story['cards'][number] & { level: number; due: number; misses?: number }
@@ -414,11 +416,17 @@ export function splitScene(scenes: Scene[], index: number, offset: number) {
     id: uid(),
     seconds: tick(scene.seconds - left),
     cues: clipCues(scene.cues, left, tick(scene.seconds - left)),
+    marks: clipMarks(scene.marks, left, tick(scene.seconds - left)),
     trim: scene.voice ? Math.min(600, (scene.trim || 0) + left) : 0,
   }
   return [
     ...scenes.slice(0, index),
-    { ...scene, seconds: left, cues: clipCues(scene.cues, 0, left) },
+    {
+      ...scene,
+      seconds: left,
+      cues: clipCues(scene.cues, 0, left),
+      marks: clipMarks(scene.marks, 0, left),
+    },
     right,
     ...scenes.slice(index + 1),
   ]

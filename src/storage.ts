@@ -1,6 +1,7 @@
 import { type Project, cueSchema, storySchema, makeProject } from './model.ts'
 import { z } from 'zod'
 import { planSchema } from './plan.ts'
+import { markSchema } from './marks.ts'
 import { zipSync, unzipSync, strFromU8, strToU8, type Zippable } from 'fflate'
 const database = new Promise<IDBDatabase>((resolve, reject) => {
   const r = indexedDB.open('akis-studio', 1)
@@ -48,6 +49,7 @@ const schema = storySchema.extend({
         trim: z.number().min(0).max(600).optional(),
         gain: z.number().min(0).max(2).optional(),
         part: z.literal('opening').optional(),
+        marks: z.array(markSchema).max(500).optional(),
       }),
     )
     .min(1)
@@ -74,7 +76,9 @@ export async function restore(file: File) {
   result.cards = p.cards
   result.plan = p.plan
   result.scenes.forEach((s, i) => {
-    const { voice, trim, gain, part } = p.scenes[i]
+    const { voice, trim, gain, part, marks } = p.scenes[i]
+    if (marks?.some((m) => m.t >= s.seconds)) throw Error('İşaret zamanları geçersiz.')
+    s.marks = marks
     if (part) s.part = part
     const cues = p.scenes[i].cues
     if (cues?.some((c, i) => c.to > s.seconds || (i > 0 && c.from < cues[i - 1].to)))
