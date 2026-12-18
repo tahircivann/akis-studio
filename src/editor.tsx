@@ -6,6 +6,8 @@ import { CaptionPanel } from './captions'
 import { PlanPanel } from './planner'
 import { MarkPanel } from './markpanel'
 import { markKeys, markTypes, clipMarks, type Mark, type MarkType } from './marks'
+import { clipCode } from './code'
+import { CodePanel } from './codepanel'
 import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowUpFromLine,
@@ -39,6 +41,7 @@ import {
   Download,
   ListChecks,
   Flag,
+  Code2,
 } from 'lucide-react'
 import {
   type Project,
@@ -172,6 +175,7 @@ export function Editor({
         length = changes.seconds ?? s.seconds
       if (s.cues) changes.cues = clipCues(s.cues, shift, length)
       if (s.marks) changes.marks = clipMarks(s.marks, shift, length)
+      if (s.code) changes.code = clipCode(s.code, shift, length)
     }
     const scenes = ss.map((scene, i) => (i === index ? { ...scene, ...changes } : scene))
     change(
@@ -725,6 +729,15 @@ export function Editor({
             <i />
             <button
               className="add captionsBtn"
+              title="Kod"
+              disabled={disabled}
+              onClick={() => show('code')}
+            >
+              <Code2 />
+              <span>Kod</span>
+            </button>
+            <button
+              className="add captionsBtn"
               title="İşaretler"
               disabled={disabled}
               onClick={() => show('marks')}
@@ -836,6 +849,17 @@ export function Editor({
           start={start}
           close={close}
           apply={(cues) => patch({ cues })}
+        />
+      )}
+      {dialog === 'code' && (
+        <CodePanel
+          scene={s}
+          offset={offset}
+          vertical={vertical}
+          extra={settings.extra}
+          close={close}
+          seek={(t) => jump(start + t)}
+          apply={(code, group) => patch({ code }, group || s.id + 'codeset')}
         />
       )}
       {dialog === 'marks' && (

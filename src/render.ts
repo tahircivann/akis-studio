@@ -3,6 +3,7 @@
 import { OrthographicCamera, Vector3, Object3D, CatmullRomCurve3, Vector2, Color } from 'three'
 import { pad, type Scene, type Kind } from './model.ts'
 import { backoffMarks, diagramState, type DiagramState, type Mark } from './marks.ts'
+import { type Code, type Token, activeLink, codeLines, tokenize, windowFor, limits } from './code.ts'
 type C = CanvasRenderingContext2D
 type P = [number, number]
 type Item = 'laptop' | 'rack' | 'data' | 'redis' | 'queue' | 'load'
@@ -621,6 +622,100 @@ function marked(c: C, route: Node[][], st: DiagramState) {
   glow(c, v.x, v.y, 16, mix(color, 0.32))
   circle(c, v.x, v.y, 7, '#ffffff')
 }
+// Code scenes put the diagram beside (16:9) or below (9:16) the code panel.
+type Box = [number, number, number]
+const diagramBox = (vertical: boolean): Box => (vertical ? [225, 790, 0.5] : [770, 150, 0.52])
+const panelRect = (vertical: boolean) =>
+  vertical
+    ? { x: 40, y: 330, w: 820, h: 440, font: 24, row: 34 }
+    : { x: 36, y: 150, w: 740, h: 560, font: 25, row: 37 }
+const tokenColor: Record<Token['kind'], string> = {
+  plain: '#e8edf7',
+  keyword: '#a382ff',
+  string: '#7ee0b0',
+  number: '#ffba50',
+  comment: '#7d8aa3',
+  key: '#7cc0ff',
+  punct: '#b9c3d6',
+}
+export const sequenceLead = 1.5
+export const nodeLabels = (kind: Kind) => layouts[kind].map((n) => n[5])
+function codePanel(c: C, code: Code, nodes: Node[], box: Box, time: number, vertical: boolean) {
+  const link = activeLink(code, time)
+  // Sequence mode: the code fills the frame first, then the diagram shows the linked node.
+  const sequence = code.layout === 'sequence'
+  const showCode = !sequence || !link || time - link.t < sequenceLead
+  const r = sequence
+    ? {
+        ...panelRect(vertical),
+        y: vertical ? 330 : 150,
+        h: vertical ? 900 : 560,
+        w: vertical ? 820 : 1528,
+      }
+    : panelRect(vertical)
+  const node = link ? nodes[link.node] : undefined
+  const at = node && ([box[0] + node[2] * box[2], box[1] + node[3] * box[2]] as P)
+  if (showCode) {
+    const all = codeLines(code.text)
+    const { first, last } = windowFor(code, link?.line ?? null, vertical)
+    const max = vertical ? limits.vertical : limits.horizontal
+    c.save()
+    c.fillStyle = '#0a1020f2'
+    c.strokeStyle = '#2b3650'
+    c.lineWidth = 2
+    c.beginPath()
+    c.roundRect(r.x, r.y, r.w, r.h, 18)
+    c.fill()
+    c.stroke()
+    c.font = '500 ' + r.font + 'px Mono'
+    c.textBaseline = 'middle'
+    c.textAlign = 'left'
+    const gutter = r.font * 2.4
+    for (let i = first; i < last; i++) {
+      const y = r.y + 22 + (i - first) * r.row + r.row / 2
+      if (link?.line === i) {
+        c.fillStyle = '#439cff33'
+        c.fillRect(r.x + 4, y - r.row / 2, r.w - 8, r.row)
+        c.fillStyle = blue
+        c.fillRect(r.x + 4, y - r.row / 2, 6, r.row)
+      }
+      c.fillStyle = '#5d6a84'
+      c.textAlign = 'right'
+      c.fillText(String(i + 1), r.x + gutter - 8, y)
+      c.textAlign = 'left'
+      let x = r.x + gutter + 6,
+        used = 0
+      for (const tok of tokenize(all[i], code.lang)) {
+        if (used >= max) break
+        const text = used + tok.text.length > max ? tok.text.slice(0, max - used - 1) + '…' : tok.text
+        used += tok.text.length
+        c.fillStyle = tokenColor[tok.kind]
+        c.fillText(text, x, y)
+        x += c.measureText(text).width
+      }
+    }
+    c.restore()
+    if (!sequence && link && at) {
+      const y = r.y + 22 + (link.line - first) * r.row + r.row / 2
+      if (link.line >= first && link.line < last) {
+        const from: P = vertical ? [r.x + r.w / 2, r.y + r.h] : [r.x + r.w, y]
+        c.save()
+        c.setLineDash([10, 9])
+        line(c, [from, at], blue, 3)
+        c.restore()
+      }
+    }
+  }
+  if (at && (!sequence || !showCode)) {
+    c.save()
+    c.strokeStyle = blue
+    c.lineWidth = 5
+    c.beginPath()
+    c.arc(at[0], at[1] - 40 * box[2], 150 * box[2] * (node?.[4] ?? 1), 0, Math.PI * 2)
+    c.stroke()
+    c.restore()
+  }
+}
 export function makeRenderer(canvas: HTMLCanvasElement) {
   const vertical = canvas.width < canvas.height
   const w = vertical ? 900 : 1600,
@@ -646,7 +741,9 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     const edges = nodes.slice(1).map((b, i) => [nodes[Math.min(i, 1)], b])
     if (scene.kind === 'cache') edges[1] = [nodes[0], nodes[2]]
     if (scene.kind === 'miss') edges[0].reverse()
-    const key = JSON.stringify([scene.kind, scene.title, index, thumb, document.fonts.status])
+    const code = scene.code?.text.trim() ? scene.code : null
+    const box = code && !thumb ? diagramBox(vertical) : null
+    const key = JSON.stringify([scene.kind, scene.title, index, thumb, document.fonts.status, !!box])
     if (last !== key) {
       last = key
       base.save()
@@ -660,6 +757,10 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       if (thumb) {
         base.translate(-40, 10)
         base.scale(1.05, 1.05)
+      }
+      if (box) {
+        base.translate(box[0], box[1])
+        base.scale(box[2], box[2])
       }
       edges.forEach(([a, b], i) => {
         base.globalAlpha = blocked && i === 1 ? 0.13 : 1
@@ -723,6 +824,11 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     c.scale(zoom, zoom)
     c.translate(-800, -450)
     c.drawImage(frame, 0, 0, w, h)
+    if (box) {
+      c.save()
+      c.translate(box[0], box[1])
+      c.scale(box[2], box[2])
+    }
     const marks = sceneMarks(scene)
     if (!thumb && marks && edges.length) {
       // Follow one route through stable nodes: the first edge and any edge that continues it.
@@ -739,8 +845,10 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       const x = 800 + Math.sin(time * 1.6) * 200
       glow(c, x, 405, 260, green, 0.07)
     }
+    if (box) c.restore()
     c.restore()
     if (!thumb) {
+      if (code && box) codePanel(c, code, nodes, box, time, vertical)
       badge(c, scene, time, w / 2, vertical ? 275 : 739)
       subtitle(c, scene, time, vertical)
     }

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { clipMarks, type Mark } from './marks.ts'
+import { secretInCode, clipCode, type Code } from './code.ts'
 export const templates = {
   flow: 'İstek akışı',
   cache: 'Önbellek katmanı',
@@ -51,6 +52,7 @@ export type Scene = Story['scenes'][number] & {
   gain?: number
   cues?: Cue[]
   marks?: Mark[]
+  code?: Code
   part?: 'opening'
 }
 export type Card = Story['cards'][number] & { level: number; due: number; misses?: number }
@@ -141,7 +143,13 @@ export function checkProject(p: Project, extra: string) {
           : []),
       ].join('\n'),
       extra,
-    ) || blockedName(sources, extra)
+    ) ||
+    blockedName(sources, extra) ||
+    // Code keeps routes and paths, so it uses the narrower secret check.
+    p.scenes
+      .map((s) => (s.code ? secretInCode(s.code.text) || blockedName(s.code.text, extra) : ''))
+      .find(Boolean) ||
+    ''
   )
 }
 type Row = [Kind, string, number, string]
@@ -417,6 +425,7 @@ export function splitScene(scenes: Scene[], index: number, offset: number) {
     seconds: tick(scene.seconds - left),
     cues: clipCues(scene.cues, left, tick(scene.seconds - left)),
     marks: clipMarks(scene.marks, left, tick(scene.seconds - left)),
+    code: clipCode(scene.code, left, tick(scene.seconds - left)),
     trim: scene.voice ? Math.min(600, (scene.trim || 0) + left) : 0,
   }
   return [
@@ -426,6 +435,7 @@ export function splitScene(scenes: Scene[], index: number, offset: number) {
       seconds: left,
       cues: clipCues(scene.cues, 0, left),
       marks: clipMarks(scene.marks, 0, left),
+      code: clipCode(scene.code, 0, left),
     },
     right,
     ...scenes.slice(index + 1),

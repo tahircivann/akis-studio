@@ -1686,3 +1686,57 @@ label.inline input {
   color: #fff;
   font-weight: 700;
 }
+
+/* Code scenes */
+.codeInput {
+  font-family: Mono, ui-monospace, monospace;
+  font-size: 14px;
+}
+.codeView {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0a1020;
+  font-family: Mono, ui-monospace, monospace;
+  font-size: 14px;
+}
+.codeView button {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  white-space: pre;
+  justify-content: flex-start;
+}
+.codeView button[aria-pressed='true'] {
+  background: #439cff33;
+  box-shadow: inset 4px 0 #439cff;
+}
+.codeView .ln {
+  display: inline-block;
+  width: 2.5em;
+  color: #5d6a84;
+}
+.tok.keyword {
+  color: #a382ff;
+}
+.tok.string {
+  color: #7ee0b0;
+}
+.tok.number {
+  color: #ffba50;
+}
+.tok.comment {
+  color: #7d8aa3;
+}
+.tok.key {
+  color: #7cc0ff;
+}
