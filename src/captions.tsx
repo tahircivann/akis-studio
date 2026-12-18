@@ -1,9 +1,30 @@
-import { uncoveredSound } from './coverage'
+import { uncoveredGaps, activeTicks } from './coverage'
+import {
+  type Term,
+  suggestedTerms,
+  termChanges,
+  applyTerms,
+  mergeRange,
+  cueIssues,
+  issueText,
+  context,
+} from './terms'
 import { useEffect, useRef, useState } from 'react'
-import { Captions, Download, Plus, Trash2, TriangleAlert, WandSparkles } from 'lucide-react'
+import {
+  Captions,
+  Download,
+  Plus,
+  Trash2,
+  TriangleAlert,
+  WandSparkles,
+  Headphones,
+  Square,
+  BookA,
+  Undo2,
+} from 'lucide-react'
 import { type Cue, type Scene, subtitles, risk, tick, timecode } from './model'
 import { decode } from './media'
-import { Dialog, Select } from './ui'
+import { Dialog, Select, Consent } from './ui'
 import { download } from './storage'
 
 type Result = { text: string; chunks?: { text: string; timestamp: [number | null, number | null] }[] }
@@ -22,7 +43,75 @@ export function CaptionPanel({
 }) {
   const [cues, set] = useState(scene.cues || [])
   const [active, setActive] = useState<number[]>([])
-  const gap = uncoveredSound(active, cues, scene.seconds)
+  const [ignored, ignore] = useState<number[]>([])
+  // Find spoken parts from the recording itself, so hand-written captions are checked too.
+  useEffect(() => {
+    if (!scene.voice) return
+    let live = true
+    decode(scene.voice).then((audio) => {
+      if (!live) return
+      const from = Math.round((scene.trim || 0) * audio.sampleRate)
+      const pcm = audio
+        .getChannelData(0)
+        .subarray(from, from + Math.round(scene.seconds * audio.sampleRate))
+      setActive(activeTicks(pcm, audio.sampleRate))
+    })
+    return () => {
+      live = false
+    }
+  }, [scene.voice, scene.trim, scene.seconds])
+  const gaps = uncoveredGaps(active, cues, scene.seconds).filter((g) => !ignored.includes(g.at))
+  const [range, setRange] = useState<{ from: number; to: number } | null>(null)
+  const [loop, setLoop] = useState<{ from: number; to: number } | null>(null)
+  const player = useRef<AudioContext | null>(null)
+  const [terms, setTerms] = useState<(Term & { ok: boolean })[]>(() => {
+    const saved = JSON.parse(localStorage.getItem('akis-terms') || 'null') as Term[] | null
+    return [
+      ...(saved ?? []).map((t) => ({ ...t, ok: true })),
+      ...suggestedTerms
+        .filter((t) => !saved?.some((x) => x.from === t.from))
+        .map((t) => ({ ...t, ok: false })),
+    ]
+  })
+  const [preview, showPreview] = useState(false)
+  const [before, remember] = useState<Cue[] | null>(null)
+  const approved = terms.filter((t) => t.ok && t.from.trim() && t.to.trim())
+  const diff = termChanges(cues, approved)
+  function saveTerms(next: typeof terms) {
+    setTerms(next)
+    localStorage.setItem(
+      'akis-terms',
+      JSON.stringify(next.filter((t) => t.ok && t.from.trim()).map(({ from, to }) => ({ from, to }))),
+    )
+  }
+  function stopLoop() {
+    player.current?.close()
+    player.current = null
+    setLoop(null)
+  }
+  async function listen(r: { from: number; to: number }) {
+    stopLoop()
+    if (!scene.voice) return
+    const ctx = (player.current = new AudioContext())
+    const audio = await decode(scene.voice)
+    if (player.current !== ctx) return
+    const src = ctx.createBufferSource()
+    const gain = ctx.createGain()
+    gain.gain.value = scene.gain ?? 1
+    src.buffer = audio
+    src.loop = true
+    src.loopStart = (scene.trim || 0) + r.from
+    src.loopEnd = (scene.trim || 0) + r.to
+    src.connect(gain).connect(ctx.destination)
+    src.start(0, src.loopStart)
+    setLoop(r)
+  }
+  useEffect(
+    () => () => {
+      void player.current?.close()
+    },
+    [],
+  )
   const [language, choose] = useState('turkish')
   const [busy, working] = useState(''),
     [error, fail] = useState('')
@@ -39,7 +128,10 @@ export function CaptionPanel({
     worker.current = null
     working('')
   }
-  async function transcribe() {
+  async function transcribe(part: { from: number; to: number } | null = null) {
+    stopLoop()
+    setRange(part)
+    const shift = part?.from ?? 0
     fail('')
     working('Yerel model hazırlanıyor…')
     try {
@@ -65,13 +157,14 @@ export function CaptionPanel({
           return
         }
         const out = data.result
+        const length = part ? part.to - part.from : scene.seconds
         const chunks = out?.chunks?.length
           ? out.chunks
-          : [{ text: out?.text || '', timestamp: [0, scene.seconds] }]
+          : [{ text: out?.text || '', timestamp: [0, length] }]
         const list: Cue[] = []
         for (const chunk of chunks) {
-          const from = Math.max(list.at(-1)?.to || 0, tick(chunk.timestamp[0] ?? 0))
-          const to = Math.min(scene.seconds, tick(chunk.timestamp[1] ?? scene.seconds))
+          const from = Math.max(list.at(-1)?.to || shift, tick(shift + (chunk.timestamp[0] ?? 0)))
+          const to = Math.min(shift + length, tick(shift + (chunk.timestamp[1] ?? length)))
           if (to <= from) continue
           const parts = chunk.text
             .trim()
@@ -89,7 +182,16 @@ export function CaptionPanel({
           }
         }
         if (!list.length) fail('Konuşma algılanmadı. Dili kontrol et veya satır ekle.')
-        else {
+        else if (part) {
+          // Only the chosen range changes. Other lines, including hand edits, stay.
+          set((prev) => mergeRange(prev, part.from, part.to, list))
+          setActive((prev) =>
+            [
+              ...prev.filter((t) => t < part.from * 10 || t >= part.to * 10),
+              ...(data.active || []).map((t) => t + Math.round(part.from * 10)),
+            ].sort((a, b) => a - b),
+          )
+        } else {
           set(list)
           setActive(data.active || [])
         }
@@ -97,13 +199,15 @@ export function CaptionPanel({
       }
       const audio = await decode(scene.voice!)
       if (worker.current !== w) return
-      const seconds = Math.min(scene.seconds, audio.duration - (scene.trim || 0))
+      const end = part ? part.to : scene.seconds
+      const seconds = Math.min(end - shift, audio.duration - (scene.trim || 0) - shift)
       if (seconds <= 0) throw Error('Seçimde ses yok.')
+      // Read a copy of the samples. The recording itself is never changed.
       const ctx = new OfflineAudioContext(1, Math.ceil(seconds * 16000), 16000)
       const src = ctx.createBufferSource()
       src.buffer = audio
       src.connect(ctx.destination)
-      src.start(0, scene.trim || 0, seconds)
+      src.start(0, (scene.trim || 0) + shift, seconds)
       const samples = (await ctx.startRendering()).getChannelData(0).slice()
       if (worker.current === w)
         w.postMessage({ samples, language, base: new URL('./', document.baseURI).href }, [
@@ -117,15 +221,12 @@ export function CaptionPanel({
   function patch(i: number, change: Partial<Cue>) {
     set(cues.map((c, k) => (k === i ? { ...c, ...change } : c)))
   }
-  const errors = cues.map(
-    (c, i) =>
-      risk(c.text, extra) ||
-      (!c.text.trim() || c.text.length > 150
-        ? '1–150 karakter gir.'
-        : c.from < 0 || c.to > scene.seconds || c.from >= c.to || c.from < (cues[i - 1]?.to || 0)
-          ? 'Süreler çakışıyor veya sahne sınırı dışında.'
-          : ''),
-  )
+  const issues = cueIssues(cues, scene.seconds)
+  const errors = cues.map((c, i) => risk(c.text, extra) || (issues[i] ? issueText[issues[i]] : ''))
+  function insertAt(from: number, to: number) {
+    const cue = { from: tick(from), to: tick(Math.min(to, from + 4, scene.seconds)), text: '' }
+    set([...cues, cue].sort((a, b) => a.from - b.from))
+  }
   const crossRisk = risk(cues.map((c) => c.text).join(' '), extra)
   const disabled = !!busy || errors.some(Boolean) || !!crossRisk
   const next = cues.at(-1)?.to ?? 0
@@ -148,7 +249,7 @@ export function CaptionPanel({
         {busy ? (
           <button onClick={cancel}>İptal et</button>
         ) : (
-          <button className="primary" disabled={!scene.voice} onClick={transcribe}>
+          <button className="primary" disabled={!scene.voice} onClick={() => transcribe()}>
             <WandSparkles />
             {cues.length ? 'Yeniden yazıya dök' : 'Yazıya dök'}
           </button>
@@ -162,12 +263,119 @@ export function CaptionPanel({
         Zamanlar sahne başlangıcına göredir.
       </p>
       {error && <p className="warn">{error}</p>}
-      {gap !== null && (
-        <p className="coverageNotice" role="status">
-          <TriangleAlert /> {timecode(start + gap, true)} · Altyazısız bölümde ses algılandı. Kaydı
-          dinleyip eksik sözler için satır ekle.
+      {busy && range && (
+        <p>
+          Yalnız {timecode(start + range.from, true)} – {timecode(start + range.to, true)} aralığı
+          yeniden yazılıyor. Diğer satırlar ve ses kaydı değişmez.
         </p>
       )}
+      {gaps.length > 0 && (
+        <div className="coverageNotice" role="status">
+          <p>
+            <TriangleAlert /> {gaps.length} altyazısız bölümde ses algılandı. Önceki ve sonraki cümleyle
+            dinle, eksik sözler için satır ekle. Gürültüyse yok say.
+          </p>
+          {gaps.map((g) => (
+            <div key={g.at} className="row">
+              <b>{timecode(start + g.at, true)}</b>
+              <span className="grow" />
+              <button
+                onClick={() => (loop ? stopLoop() : listen(context(cues, g.from, g.to, scene.seconds)))}
+              >
+                {loop ? <Square /> : <Headphones />}
+                {loop ? 'Durdur' : 'Dinle'}
+              </button>
+              <button onClick={() => insertAt(g.at, g.to)}>
+                <Plus />
+                Araya satır ekle
+              </button>
+              <button disabled={!!busy} onClick={() => transcribe({ from: g.from, to: g.to })}>
+                <WandSparkles />
+                Bu aralığı yaz
+              </button>
+              <button onClick={() => ignore([...ignored, g.at])}>Yok say</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <details className="terms">
+        <summary>
+          <BookA /> Terim listesi · {approved.length} onaylı
+        </summary>
+        <p>Yalnız onayladığın terimler kullanılır. Liste bu tarayıcıda saklanır.</p>
+        {terms.map((t, i) => (
+          <div key={i} className="row">
+            <Consent
+              checked={t.ok}
+              onChange={(ok) => saveTerms(terms.map((x, k) => (k === i ? { ...x, ok } : x)))}
+            >
+              {''}
+            </Consent>
+            <input
+              aria-label="Duyulan"
+              value={t.from}
+              maxLength={40}
+              onChange={(e) =>
+                saveTerms(terms.map((x, k) => (k === i ? { ...x, from: e.target.value } : x)))
+              }
+            />
+            →
+            <input
+              aria-label="Yazılış"
+              value={t.to}
+              maxLength={40}
+              onChange={(e) =>
+                saveTerms(terms.map((x, k) => (k === i ? { ...x, to: e.target.value } : x)))
+              }
+            />
+          </div>
+        ))}
+        <div className="row">
+          <button onClick={() => saveTerms([...terms, { from: '', to: '', ok: true }])}>
+            <Plus />
+            Terim ekle
+          </button>
+          <span className="grow" />
+          <button disabled={!diff.length} onClick={() => showPreview(true)}>
+            Farkları göster · {diff.length}
+          </button>
+          {before && (
+            <button
+              onClick={() => {
+                set(before)
+                remember(null)
+              }}
+            >
+              <Undo2 />
+              Toplu değişikliği geri al
+            </button>
+          )}
+        </div>
+        {preview && diff.length > 0 && (
+          <div className="answer">
+            {diff.map((d) => (
+              <p key={d.index}>
+                <s>{d.before}</s>
+                <br />
+                {d.after}
+              </p>
+            ))}
+            <footer>
+              <button onClick={() => showPreview(false)}>Vazgeç</button>
+              <button
+                className="primary"
+                onClick={() => {
+                  remember(cues)
+                  set(cues.map((c) => ({ ...c, text: applyTerms(c.text, approved) })))
+                  showPreview(false)
+                }}
+              >
+                {diff.length} satırı değiştir
+              </button>
+            </footer>
+          </div>
+        )}
+      </details>
       <fieldset className="cuelist" disabled={!!busy}>
         {cues.map((c, i) => (
           <div key={i}>
@@ -201,6 +409,27 @@ export function CaptionPanel({
                   onChange={(e) => patch(i, { text: e.target.value })}
                 />
               </label>
+              {scene.voice && (
+                <button
+                  className="icon"
+                  title="Önceki ve sonraki cümleyle dinle"
+                  onClick={() =>
+                    loop ? stopLoop() : listen(context(cues, c.from, c.to, scene.seconds))
+                  }
+                >
+                  {loop ? <Square /> : <Headphones />}
+                </button>
+              )}
+              {scene.voice && (
+                <button
+                  className="icon"
+                  title="Yalnız bu aralığı yeniden yazıya dök"
+                  disabled={!!busy || issues[i] === 'zero' || issues[i] === 'outside'}
+                  onClick={() => transcribe({ from: c.from, to: c.to })}
+                >
+                  <WandSparkles />
+                </button>
+              )}
               <button
                 className="icon"
                 title="Satırı sil"
@@ -227,9 +456,7 @@ export function CaptionPanel({
       <footer className="cueActions">
         <button
           disabled={!!busy || next >= scene.seconds || cues.length >= 1000}
-          onClick={() =>
-            set([...cues, { from: next, to: Math.min(scene.seconds, tick(next + 3)), text: '' }])
-          }
+          onClick={() => insertAt(next, scene.seconds)}
         >
           <Plus />
           Satır ekle
@@ -256,6 +483,7 @@ export function CaptionPanel({
           disabled={disabled}
           className="primary"
           onClick={() => {
+            stopLoop()
             apply(cues)
             close()
           }}

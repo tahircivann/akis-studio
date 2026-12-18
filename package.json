@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/model.test.mjs tests/plan.test.mjs tests/marks.test.mjs tests/code.test.mjs",
+    "test": "node --experimental-strip-types --test tests/model.test.mjs tests/plan.test.mjs tests/marks.test.mjs tests/code.test.mjs tests/terms.test.mjs",
     "e2e": "node tests/browser.mjs",
     "start": "node start.mjs",
     "prebuild": "node scripts/models.mjs",

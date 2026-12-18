@@ -1740,3 +1740,24 @@ label.inline input {
 .tok.key {
   color: #7cc0ff;
 }
+
+/* Caption repair */
+.coverageNotice .row {
+  gap: 6px;
+  margin-top: 6px;
+}
+.terms {
+  margin: 10px 0;
+}
+.terms summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.terms .row {
+  gap: 8px;
+  margin-top: 6px;
+  justify-content: flex-start;
+}
+.terms input {
+  max-width: 180px;
+}
