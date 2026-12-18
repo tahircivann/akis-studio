@@ -44,6 +44,14 @@ try {
       window.inputs.push(...stream.getTracks())
       return stream
     }
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args)
+      if (window.rejectTake && this.name === 'projects') {
+        request.onsuccess = () => this.transaction.abort()
+      }
+      return request
+    }
     const add = IDBObjectStore.prototype.add
     IDBObjectStore.prototype.add = function (...args) {
       if (window.full && this.name === 'chunks' && args[0].index === 1)
@@ -57,6 +65,9 @@ try {
   await page.locator('.clip').nth(2).click()
   await page.reload()
   await page.waitForSelector('.clip.current')
+  assert.equal(await page.locator('.clip').nth(2).getAttribute('aria-pressed'), 'true')
+  await click('Yeni proje')
+  await page.getByRole('button', { name: /Son projeye dön/ }).click()
   assert.equal(await page.locator('.clip').nth(2).getAttribute('aria-pressed'), 'true')
   await click('Boş proje')
   await saved()
@@ -93,7 +104,7 @@ try {
   console.log(
     'Resume, keyboard, denial, device change, cancel, rehearsal, recording and preview passed',
   )
-  for (const reason of ['disconnect', 'quota']) {
+  for (const reason of ['disconnect', 'rollback', 'quota']) {
     await click('Kaydı düzenle')
     await click('Ses kaydet')
     await click('Kayda başla')
@@ -101,7 +112,10 @@ try {
     if (reason === 'quota') await page.evaluate(() => (window.full = true))
     else {
       await page.waitForTimeout(1300)
-      await page.evaluate(() => window.inputs.at(-1).dispatchEvent(new Event('ended')))
+      if (reason === 'rollback') {
+        await page.evaluate(() => (window.rejectTake = true))
+        await page.locator('.stop').click()
+      } else await page.evaluate(() => window.inputs.at(-1).dispatchEvent(new Event('ended')))
     }
     await page.getByText(/Oynatılabilir son nokta/).waitFor()
     await tracksOff()
@@ -118,6 +132,36 @@ try {
   await page.waitForSelector('.audio')
   await page.setViewportSize({ width: 1366, height: 840 })
   await shot('studio-voice')
+  // Existing projects must survive the v1 -> v2 IndexedDB upgrade.
+  const legacy = await browser.newPage()
+  await legacy.goto('http://127.0.0.1:4387/mark.svg')
+  await legacy.evaluate(async () => {
+    const db = await new Promise((r) => {
+      const q = indexedDB.open('akis-studio', 1)
+      q.onupgradeneeded = () => q.result.createObjectStore('projects', { keyPath: 'id' })
+      q.onsuccess = () => r(q.result)
+    })
+    const tx = db.transaction('projects', 'readwrite')
+    tx.objectStore('projects').add({
+      id: 'demo',
+      name: 'Önceki proje',
+      scenes: [{ id: 'scene', title: 'Kayıt', kind: 'flow', seconds: 10, notes: 'Yerel anlatım' }],
+      cards: [],
+      updated: 1,
+    })
+    await new Promise((r) => (tx.oncomplete = r))
+    db.close()
+  })
+  await legacy.addInitScript(() => {
+    navigator.storage.estimate = async () => {
+      throw Error()
+    }
+  })
+  await legacy.goto('http://127.0.0.1:4387/')
+  await legacy.getByText('Alan tahmini yok').waitFor()
+  assert.equal(await legacy.getByLabel('Konuşma notları').inputValue(), 'Yerel anlatım')
+  assert.ok(await legacy.getByRole('button', { name: 'Ses kaydet' }).isEnabled())
+  console.log('Legacy database migration and unavailable storage estimates passed')
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

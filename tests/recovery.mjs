@@ -2,7 +2,8 @@ import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 mkdirSync('test-output', { recursive: true })
 const server = spawn(process.execPath, ['start.mjs'], { env: { ...process.env, PORT: '4386' } })
 await once(server.stdout, 'data')
@@ -42,7 +43,20 @@ const state = () =>
     const chunks = await rows('chunks')
     const sessions = await rows('sessions')
     db.close()
+    const digest = async (blob) =>
+      blob
+        ? Array.from(
+            new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
+            (b) => b.toString(16).padStart(2, '0'),
+          ).join('')
+        : null
+    const saved = chunks.length
+      ? new Blob(chunks.map((c) => c.data))
+      : projects.find((p) => p.scenes.length === 1)?.scenes[0].voice
     return {
+      sha: await digest(saved),
+      bytes: saved?.size ?? 0,
+      originalSha: await digest(projects.find((p) => p.scenes.length > 1)?.scenes[0].voice),
       projects: projects.length,
       original: projects.find((p) => p.scenes.length > 1)?.scenes[0].voice?.size,
       chunks: chunks.length,
@@ -65,15 +79,17 @@ try {
   await click('Kayda başla')
   await page.waitForSelector('.stop')
   const seconds = Number(process.env.CRASH_AFTER || 60)
-  await page.waitForTimeout(seconds * 1000)
+  const start = Date.now()
+  await page.waitForTimeout(Math.min(2000, seconds * 500))
+  const other = await open()
+  assert.equal(await other.locator('.recovery').count(), 0)
+  await other.close()
+  await page.waitForTimeout(Math.max(0, seconds * 1000 - (Date.now() - start)))
   const during = await state()
   console.log('Forced close after', seconds, 'seconds', during)
   assert.ok(
     during.ordered && during.sessions === 1 && during.chunks > 1 && during.original === before.original,
   )
-  const other = await open()
-  assert.equal(await other.locator('.recovery').count(), 0)
-  await other.close()
   await page.close({ runBeforeUnload: false })
   page = await open()
   await click('Yarım kalan kaydı incele')
@@ -81,19 +97,47 @@ try {
   const label = await page.locator('dialog .mint').innerText()
   console.log(label)
   const [, m, s] = label.match(/(\d+):(\d+(?:\.\d+)?)/)
-  assert.ok(Number(m) * 60 + Number(s) >= seconds - 2)
   await page.screenshot({ path: 'test-output/recovered.png' })
   const download = page.waitForEvent('download')
   await click('Ham sesi indir')
-  assert.ok(!(await (await download).failure()))
+  const raw = await download
+  assert.ok(!(await raw.failure()))
+  await raw.saveAs('test-output/interrupted.webm')
+  const file = readFileSync('test-output/interrupted.webm')
+  const hash = (buffer) => createHash('sha256').update(buffer).digest('hex')
+  // An extra chunk can arrive between inspecting IndexedDB and closing the tab.
+  assert.equal(hash(file.subarray(0, during.bytes)), during.sha)
   await click('Yeni projeye kurtar')
   await page.locator('dialog').waitFor({ state: 'hidden' })
   await page.reload()
   await page.waitForSelector('.audio')
   const after = await state()
   console.log('Restored', after)
-  assert.deepEqual(after, { ...before, projects: 2 })
+  assert.deepEqual(after, { ...before, projects: 2, sha: hash(file), bytes: file.length })
+  console.log('Persisted prefix, raw download and recovered voice match byte for byte')
   assert.equal(await page.locator('.recovery').count(), 0)
+  assert.ok(Number(m) * 60 + Number(s) >= seconds - 2)
+  // Two interrupted replacements must remain independently selectable.
+  for (let i = 0; i < 2; i++) {
+    await click('Kaydı düzenle')
+    await click('Ses kaydet')
+    await click('Kayda başla')
+    await page.waitForSelector('.stop')
+    await page.waitForTimeout(1400)
+    await page.close({ runBeforeUnload: false })
+    page = await open()
+  }
+  await page.locator('.recovery').nth(1).click()
+  await click('Yeni projeye kurtar')
+  await page.locator('dialog').waitFor({ state: 'hidden' })
+  await page.reload()
+  await page.waitForSelector('.recovery')
+  const remaining = await state()
+  assert.equal(remaining.sessions, 1)
+  assert.ok(remaining.chunks > 0 && remaining.ordered)
+  assert.equal(remaining.projects, 3)
+  assert.equal(remaining.originalSha, before.originalSha)
+  console.log('Other interrupted session retained')
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

@@ -1,6 +1,4 @@
-import { Undo2, Redo2, Captions } from 'lucide-react'
 import { capture, stopTracks, type Take } from './recording'
-import { Mic2 } from 'lucide-react'
 import { Meter, MicrophoneDialog, microphone } from './microphone'
 import { Space } from './recovery'
 import { Wave } from './wave'
@@ -9,6 +7,10 @@ import { clipCues, tick, precise } from './model'
 import { CaptionPanel } from './captions'
 import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
+  Undo2,
+  Redo2,
+  Captions,
+  Mic2,
   ArrowUpFromLine,
   Plus,
   Check,
@@ -207,7 +209,7 @@ export function Editor({
     )
     update(scenes, index + 1)
   }
-  async function toggle(silent = mute, from = pos) {
+  async function toggle(silent = mute, from = pos, single = false) {
     if (playing && silent === mute) {
       stop()
       return
@@ -226,12 +228,15 @@ export function Editor({
     const ctx = (context.current = new AudioContext())
     try {
       await ctx.resume()
-      const epoch = silent ? ctx.currentTime : await playVoices(ctx, ss, from)
+      const end = single ? start + s.seconds : total
+      const epoch = silent
+        ? ctx.currentTime
+        : await playVoices(ctx, single ? [s] : ss, single ? 0 : from)
       const tick = () => {
         if (context.current !== ctx) return
         const t = from + ctx.currentTime - epoch
-        seek(Math.min(total, t))
-        if (t >= total) stop()
+        seek(single && t >= end ? start : Math.min(end, t))
+        if (t >= end) stop()
         else requestAnimationFrame(tick)
       }
       tick()
@@ -365,7 +370,13 @@ export function Editor({
         <button className="icon" title={paused ? 'Kayda devam et' : 'Kaydı duraklat'} onClick={pause}>
           {paused ? <Play /> : <Pause />}
         </button>
-        <button className="record stop" onClick={() => recorder.current?.stop()}>
+        <button
+          className="record stop"
+          onClick={() => {
+            const r = recorder.current
+            if (r && r.state !== 'inactive') r.stop()
+          }}
+        >
           <Square fill="currentColor" />
           Kaydı durdur · {clock(rec ?? 0)}
         </button>
@@ -695,15 +706,23 @@ export function Editor({
                     if (playing) stop()
                     else {
                       muteAudio(false)
-                      toggle(false, start)
+                      toggle(false, start, true)
                     }
                   }}
                 >
                   <Play />
-                  {playing ? 'Duraklat' : 'Kaydı dinle'}
+                  {playing ? 'Durdur' : 'Kaydı dinle'}
                 </button>
               ) : (
-                <label>{rec !== null ? 'Kayıt' : s.voice ? 'Ses eklendi' : 'Seslendirme'}</label>
+                <label>
+                  {rec !== null
+                    ? 'Kayıt'
+                    : s.voice
+                      ? 'Ses eklendi'
+                      : simple
+                        ? 'Sahne kaydı'
+                        : 'Seslendirme'}
+                </label>
               )}
               {rec === null && (
                 <button
@@ -719,7 +738,11 @@ export function Editor({
               <Space />
             </div>
             {rec !== null ? (
-              recordControls
+              dialog === 'read' ? (
+                <p>Okuma ekranında kayıt sürüyor.</p>
+              ) : (
+                recordControls
+              )
             ) : busy ? (
               <p>Ses hazırlanıyor…</p>
             ) : (

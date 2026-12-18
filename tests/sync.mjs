@@ -142,7 +142,13 @@ try {
     .locator('input')
     .check()
   await page.getByLabel('Çözünürlük', { exact: true }).last().selectOption('720')
+  // Long videos default to using a native file chooser. Use in-memory
+  // encoding so the automated test can inspect the resulting download.
+  const direct = page.locator('.storageMode[aria-pressed=true]')
+  if (await direct.count()) await direct.click()
   await click('Videoyu oluştur')
+  await page.locator('dialog progress, dialog video, dialog .warn').first().waitFor()
+  console.log('Encoding MP4')
   await page.getByText('Videoyu indir').waitFor({ timeout: 600000 })
   const download = page.waitForEvent('download')
   await page.getByText('Videoyu indir').click()

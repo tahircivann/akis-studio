@@ -46,7 +46,8 @@ function App() {
   const rollback = draft
     ? () => {
         setDraft(null)
-        status('Kaydedildi')
+        if (!checkProject(committed, settings.extra)) change(committed)
+        else status('Kaydedildi')
       }
     : undefined
   function select(p: Project) {
@@ -256,7 +257,13 @@ function App() {
         />
       )}
       {panel === 'new' && (
-        <NewProject quickStart={quickStart} settings={settings} open={open} close={close} />
+        <NewProject
+          last={committed}
+          quickStart={quickStart}
+          settings={settings}
+          open={open}
+          close={close}
+        />
       )}
       {panel === 'export' && !draft && (
         <ExportPanel project={p} initialVertical={vertical} close={close} settings={settings} />

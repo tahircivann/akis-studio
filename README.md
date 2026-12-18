@@ -2,7 +2,7 @@
 
 [Görev listesi](TASKS.md) · [Test ve ölçüm sonuçları](RESULTS.md)
 
-Günlük teknik öğrenimlerini kısa videolara ve mülakat kartlarına dönüştür. Anlatım sana ait. Mikrofon kaydı, dosyadan ses ekleme, sahne düzenleme, animasyon, önizleme ve kodlama tarayıcıda çalışır.
+Bir yazılım problemini diyagramlarla ve kendi sesinle anlat. Yatay YouTube videosu ve dikey Shorts hazırlayabilirsin. Mikrofon kaydı, dosyadan ses ekleme, sahne düzenleme, animasyon, önizleme ve kodlama tarayıcıda çalışır.
 
 ## Hazır ZIP'ten çalıştırma
 
@@ -14,9 +14,23 @@ Hazır pakette derlenmiş `dist` dizini bulunur. Bu yüzden ilk çalıştırma i
 
 ## İlk video
 
-- Açılışta beş sahnelik bir önbellekleme projesi var. Oynat düğmesiyle izle. Başlığı değiştirmek için üstteki proje adına tıkla.
-- Zaman çizelgesinde bir sahne seç. Başlığı, animasyonu, süreyi ve sadece senin göreceğin konuşma notunu düzenle. Süre kutusunda Enter'a bas.
-- **Ses kaydet** ile mikrofon izni ver. Notlarını büyük görmek için kayıt sırasında genişlet simgesine tıkla. Duraklatabilir ve devam edebilirsin. **Kaydı durdur** seçildiğinde sahne süresi yukarı yuvarlanarak ses uzunluğuna uyar. **Ses yükle** de aynı işi mevcut bir ses dosyasıyla yapar.
+1. İlk açılışta beş sahnelik bir örnek hazırdır. **Ses kaydet** ile ilk sahneyi anlat. Kamera ve model kurulumu gerekmez. Kendi konuna geçmek için **Boş proje** seç.
+2. **Kaydı durdur → Kaydı dinle** ile o sahneyi kontrol et. Notlarını büyük görmek için kayıt sırasında genişlet simgesini kullan. Duraklatabilir ve sürdürebilirsin. Sahne süresi ses uzunluğuna göre yukarı yuvarlanır.
+3. **Ayarları aç** ile başlığı, animasyonu ve süreyi değiştir. **Odaklan** ile seslendirmeye dön. Zaman çizelgesinde bir sonraki sahneyi seç. Uygulama yeniden açıldığında son projenin son seçili sahnesine döner.
+
+### Kayıttan önce
+
+- İstersen **Prova** ile mikrofon seçip beş saniyelik deneme kaydı al. Dinle ve **Kayda geç** seç. Prova sesi projeye eklenmez. Mikrofon iznini reddedersen yeniden deneyebilir veya **Ses yükle** ile mevcut bir ses dosyası seçebilirsin.
+- Seviye göstergesi kısa aralıklarla örneklenen tepe değerini dBFS cinsinden verir. Sessizlikte giriş aygıtını, taşma riskinde giriş düzeyini kontrol et. Gösterge kayıt boyunca her tepeyi yakalayamayabilir.
+
+### Kayıt kesilirse
+
+- Tarayıcının bildirdiği boş alan yaklaşıktır. Kayıt sırasında parçalar numaralanarak bu tarayıcıya yazılır. Önceki ses, yeni kayıt başarıyla kaydedilene kadar korunur.
+- Sekme kapanırsa aynı adresi ve tarayıcı profilini aç. **Yarım kalan kaydı incele → Yeni projeye kurtar** ile sesi ayrı bir projeye al. Süre, birlikte çözülebilen ses verisinden ölçülür. Son yazılmamış veya eksik bölüm kaybolabilir.
+- Mikrofon koparsa ya da yer biterse **Ham sesi indir** ile eldeki veriyi sakla. Bellekteki kısmı indirmeden sekmeyi kapatma. Eksik ses dosyaları her oynatıcıda açılmayabilir. Kurtarma veya onaylı silme yalnızca seçili geçici kaydı temizler.
+
+### Kurgu ve çıktı
+
 - **Kaydı düzenle** ile baştan istediğin kadar saniye kes, sahne süresini ayarlayıp sondan kırp veya ses düzeyini değiştir. Kayıt kısa ise kalan kısım sessizdir. Yeni bir kayıt eskisinin yerini alır. İlk kaydı saklamak istiyorsan önce orijinali indir.
 - Oynatma çubuğundan sahnenin içindeki bir noktaya git. Makas düğmesi en yakın 0,1 saniyede böler. İki bölüm aynı orijinal kaydın ardışık kısımlarını kullanır. Bir cümleyi çıkarmak için iki kesim yapıp aradaki sahneyi sil. Kopyalama ve sıralama düğmeleri veya sürükle bırak ile düzenle.
 - **Dışa aktar** ekranında sesini ve görüntüdeki yazıları kontrol ettikten sonra 720p veya 1080p seç. **Videoyu oluştur** bittiğinde videoyu indir. Kapak görseli ilk sahneden alınır. Bölüm listesi düz metindir. YouTube'a yükleme sana aittir.
@@ -47,7 +61,7 @@ Veri katmanı | Veritabanında benzersizlik kısıtı eşzamanlı istekleri nas�
 ## Gizlilik ve yedekleme
 
 - Yalnızca kamuya açık ve genelleştirilmiş teknik bilgileri gir. Ham iş notu, kişisel veri, özel isim, adres veya erişim bilgisi kullanma. Engellemek istediğin adları **Ayarlar → Ek yasaklı sözcükler** alanına virgülle ayırarak yaz. Liste yalnızca ayarladığın tarayıcı ve site adresinde saklanır.
-- Metin filtresi bazı adları, belirteçleri, bağlantıları ve adresleri yakalar. Otomatik kontrol eksiksiz değildir. Düzenleyicide yaptığın değişiklikler uyarı verilse bile yerel depoya yazılabilir. Yalnızca Yazıya dök seçilen sahneler konuşma tanımadan geçirilir. Dışa aktarmadan önce her sahneyi dinle.
+- Metin filtresi bazı adları, belirteçleri, bağlantıları ve adresleri yakalar. Otomatik kontrol eksiksiz değildir. **Kayıt bekliyor** uyarısında düzenleme yalnızca bellekte kalır. İlgili alanı düzelt veya **Taslağı geri al** ile son güvenli düzenlemeye dön. Önceden kaydedilmiş projeler ve indirilmiş dosyalar yeni kurallar eklenince kendiliğinden temizlenmez. Yalnızca Yazıya dök seçilen sahneler konuşma tanımadan geçirilir. Dışa aktarmadan önce her sahneyi izle ve dinle. Metin taraması görüntüyü ve sesi denetlemez.
 - Projeler ve sesler IndexedDB'de, tercihler ve günlük sayaç localStorage'da tutulur. Şifreleme veya hesap eşitlemesi yoktur. Tarayıcı verileri silinirse veya depolama kotası aşılırsa kayıtlar kaybolabilir. Gizli pencere kullanma.
 - **Projelerim → Yedek indir** ile `.akis` dosyası al. **Yedek aç** içeriği ayrı proje olarak ekler. Yedekler konuşma notlarını, orijinal sesleri ve kartları içerir. Bunları herkese açık bir depoya koyma.
 - Her tarayıcı ve site kökeninin deposu ayrıdır. localhost, 127.0.0.1, farklı portlar ve GitHub Pages arasında taşımak için yedek kullan. Aynı alan adındaki farklı GitHub Pages yolları depolamayı paylaşabilir. Başka uygulamaların erişmesinden endişe ediyorsan yerel sürümü kullan.
@@ -91,3 +105,16 @@ React + TypeScript + Vite arayüzü, Three.js ortografik kamerası ve sahne dön
 - Proje başına 40 sahne ve 25 kart. Sahne başına 0,1–600 saniye, içe aktarılan ses başına en fazla 80 MB. Tek videoda en fazla 15 dakika, yedek içe aktarmada 300 MB.
 - Doğrudan diske yazma desteklenen tarayıcılarda kullanılabilir. 3 dakika ve üzerindeki projelerde varsayılan olarak açıktır. Diğer durumlarda çıktı bellekte hazırlanır. Uzun videolarda sekmeyi açık tut ve gerektiğinde 720p seç. MP4 için H.264, WebM için VP9 kodlama desteği gerekir. Cihazına bağlı olarak tarayıcı her ikisini de sunmayabilir.
 - Kendi sesini kaydetme ve sahne temelli video düzenleme odaklıdır. Kamera çekimi, harici videoyu içe aktarma ve otomatik yayınlama dahil değildir.
+
+### Kayıt ve gizlilik testleri
+
+Üretim derlemesinden sonra aşağıdaki testler ayrı tarayıcı profillerinde, yerel sunucu üzerinde çalışır.
+
+| Komut | Doğruladığı davranış |
+|---|---|
+| `npm run test:studio` | Mobil kullanım, mikrofon provası, izin reddi, cihaz kaybı, depolama hataları ve önceki veritabanının yükseltilmesi |
+| `npm run test:recovery` | 60 saniye sonra sekmeyi kapatma, tek kopya kurtarma, ham dosya indirme, önceki sesi koruma |
+| `npm run test:privacy` | Yapıştırma, geri alma, bölünmüş altyazı, yerel model girişleri, yedek ve yeniden yükleme |
+| `npm run test:sync` | Beş dakikalık yapay ses, duraklatma, bölme, sıralama ve MP4 ölçümü. FFmpeg gerekir. |
+
+Kısa bir senkron denemesi için `SYNC_DURATION=10 npm run test:sync` kullanabilirsin. Ölçümün kapsamı ve fiziksel cihaz kontrolü [test raporunda](RESULTS.md).

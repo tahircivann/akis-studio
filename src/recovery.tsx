@@ -59,7 +59,7 @@ export function Recovery({
   open: (p: Project) => void
 }) {
   const [sessions, set] = useState<Session[]>([])
-  const [visible, show] = useState(false)
+  const [selected, choose] = useState<Session | null>(null)
   const [failed, fail] = useState(false)
   useEffect(() => {
     let cancelled = false
@@ -73,9 +73,9 @@ export function Recovery({
     return () => {
       cancelled = true
     }
-  }, [take, visible])
-  const session = take?.session ?? sessions[0]
-  if (!session)
+  }, [take, selected])
+  const session = take?.session ?? selected
+  if (!session && !sessions.length)
     return failed ? (
       <p className="warn">
         Kayıt kurtarma alanına erişilemedi. Diğer stüdyo sekmelerini kapatıp sayfayı yenile.
@@ -83,24 +83,27 @@ export function Recovery({
     ) : null
   return (
     <>
-      <button className="recovery" disabled={locked} onClick={() => show(true)}>
-        <History />
-        Yarım kalan kaydı incele
-      </button>
-      {(take || visible) && (
+      {sessions.map((item) => (
+        <button key={item.id} className="recovery" disabled={locked} onClick={() => choose(item)}>
+          <History />
+          Yarım kalan kaydı incele
+          {sessions.length > 1 && <span>{new Date(item.started).toLocaleString('tr')}</span>}
+        </button>
+      ))}
+      {session && (
         <Rescue
           key={session.id}
           session={session}
           take={take}
           extra={extra}
           close={() => {
-            show(false)
+            choose(null)
             clear()
           }}
           finished={(p) => {
             set((list) => list.filter((s) => s.id !== session.id))
             clear()
-            show(false)
+            choose(null)
             if (p) open(p)
           }}
         />
@@ -175,7 +178,7 @@ function Rescue({
     <Dialog title="Yarım kalan kayıt" close={close} locked={busy || !!memoryOnly}>
       <p>
         {take?.reason} {new Date(session.started).toLocaleString('tr')} · Önceki sesin korunuyor. Bu
-        kaydı ayrı bir projeye alabilirsin.
+        kaydı ayrı bir projeye alabilirsin. Kesintiden hemen önceki ses eksik olabilir.
       </p>
       {memoryOnly && (
         <p className="warn">
