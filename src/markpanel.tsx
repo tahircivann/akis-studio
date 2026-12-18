@@ -1,7 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { Trash2, Crosshair, Snowflake, Plus } from 'lucide-react'
+import { Trash2, Crosshair, Snowflake, Plus, Footprints } from 'lucide-react'
 import { type Scene, tick, precise, uid } from './model'
-import { type Mark, type MarkType, markTypes, sortMarks } from './marks'
+import {
+  type Mark,
+  type MarkType,
+  type EventStateName,
+  markTypes,
+  legacyTypes,
+  eventTypes,
+  eventStates,
+  legacyAs,
+  isEvent,
+  markSchema,
+  nextEvent,
+  eventIssues,
+  walkthrough,
+  sortMarks,
+} from './marks'
+import { diagramFor } from './diagram'
 import { sceneMarks } from './render'
 import { decode } from './media'
 import { Dialog, Select } from './ui'
@@ -22,18 +38,33 @@ export function MarkPanel({
 }) {
   const marks = sortMarks(scene.marks ?? [])
   const preset = !scene.marks?.length && sceneMarks(scene)
-  const set = (id: string, v: Partial<Mark>, group = '') =>
-    apply(
-      marks.map((m) => (m.id === id ? { ...m, ...v } : m)),
-      group,
-    )
+  const d = diagramFor(scene)
+  const names = Object.fromEntries(d.nodes.map((n) => [n.id, n.label]))
+  const routes: Record<string, string> = {}
+  for (const e of d.edges) {
+    routes[e.from + '>' + e.to] = names[e.from] + ' → ' + names[e.to]
+    routes[e.to + '>' + e.from] = names[e.to] + ' → ' + names[e.from]
+  }
+  const issues = eventIssues(marks, d)
+  // A change that would leave an event incomplete is not stored.
+  const set = (id: string, v: Partial<Mark>, group = '') => {
+    const next = marks.map((m) => (m.id === id ? { ...m, ...v } : m))
+    if (next.every((m) => markSchema.safeParse(m).success)) apply(next, group)
+  }
+  const retype = (m: Mark, type: MarkType) =>
+    apply(marks.map((k) => (k.id === m.id ? nextEvent(type, marks, d, m.t, m.id) : k)))
   const add = (type: MarkType, t = offset) =>
-    apply([...marks, { id: uid().slice(0, 8), type, t: Math.min(tick(t), tick(scene.seconds - 0.1)) }])
+    apply([
+      ...marks,
+      nextEvent(type, marks, d, Math.min(tick(t), tick(scene.seconds - 0.1)), uid().slice(0, 8)),
+    ])
   return (
     <Dialog title={'İşaretler · ' + scene.title} close={close} wide>
       <p>
-        Kayıt veya oynatma sırasında 1 İstek, 2 Zaman aşımı, 3 Tekrar, 4 Başarılı yanıt, 5 Dondur
-        tuşlarıyla işaret bırak. İşaretleri şeritte sürükleyerek taşı. Ses ve altyazı yerinde kalır.
+        Kayıt veya oynatma sırasında tuşlarla işaret bırak. İstek senaryosu: 1 İstek, 2 Zaman aşımı, 3
+        Tekrar, 4 Başarılı yanıt, 5 Dondur. Genel olaylar: 6 Odak (sıradaki düğüm), 7 Veri akışı
+        (sıradaki bağlantı), 8 Durum, 9 Not, 0 Sayaç. İşaretleri şeritte sürükleyerek taşı. Ses ve
+        altyazı yerinde kalır.
       </p>
       <Strip
         scene={scene}
@@ -50,6 +81,23 @@ export function MarkPanel({
           </button>
         </div>
       )}
+      {!marks.length && d.nodes.length > 1 && (
+        <div className="row">
+          <small>
+            Diyagramdan adım adım bir anlatım üret: her bağlantıda veri akışı, odak ve sayaç.
+          </small>
+          <span className="grow" />
+          <button onClick={() => apply(walkthrough(d, scene.seconds, () => uid().slice(0, 8)))}>
+            <Footprints />
+            Örnek · adım adım
+          </button>
+        </div>
+      )}
+      {issues.length > 0 && (
+        <p role="alert" className="warn">
+          {issues.slice(0, 3).join(' · ')}
+        </p>
+      )}
       <div className="markList">
         {marks.map((m) => (
           <div key={m.id} className="row">
@@ -57,8 +105,9 @@ export function MarkPanel({
               label="İşaret türü"
               value={m.type}
               options={markTypes}
-              onChange={(type) => set(m.id, { type: type as MarkType })}
+              onChange={(type) => retype(m, type as MarkType)}
             />
+            <Fields m={m} names={names} routes={routes} set={(v, g) => set(m.id, v, g)} />
             <input
               aria-label="İşaret zamanı (sn)"
               type="number"
@@ -91,12 +140,23 @@ export function MarkPanel({
         ))}
         {!marks.length && !preset && <p>Bu sahnede işaret yok.</p>}
       </div>
-      <footer>
-        {(Object.keys(markTypes) as MarkType[]).map((type) => (
-          <button key={type} onClick={() => add(type)}>
-            <Plus />
-            {markTypes[type]} · {precise(offset)}
-          </button>
+      <footer className="markAdd">
+        {[legacyTypes, eventTypes].map((group, i) => (
+          <div key={i} className="row">
+            <small>{i ? 'Genel olaylar' : 'İstek senaryosu'}</small>
+            {(Object.keys(group) as MarkType[]).map((type) => (
+              <button
+                key={type}
+                onClick={() => add(type)}
+                title={
+                  isEvent(type) ? '' : 'Genel karşılığı: ' + legacyAs[type as keyof typeof legacyAs]
+                }
+              >
+                <Plus />
+                {markTypes[type]} · {precise(offset)}
+              </button>
+            ))}
+          </div>
         ))}
       </footer>
     </Dialog>
@@ -156,17 +216,88 @@ function Strip({
       {marks.map((m) => (
         <button
           key={m.id}
-          className={'mark ' + m.type}
-          title={markTypes[m.type] + ' · ' + precise(m.t)}
+          className={'mark ' + m.type + (isEvent(m.type) ? ' event' : '')}
+          title={markTypes[m.type] + ' · ' + precise(m.t) + (m.text ? ' · ' + m.text : '')}
           style={{ left: (100 * m.t) / scene.seconds + '%' }}
           onPointerDown={(e) => {
             e.currentTarget.parentElement!.setPointerCapture(e.pointerId)
             drag(m.id)
           }}
         >
-          {markTypes[m.type][0]}
+          {glyph[m.type] ?? markTypes[m.type][0]}
         </button>
       ))}
     </div>
+  )
+}
+const glyph: Partial<Record<MarkType, string>> = {
+  focus: '◎',
+  send: '→',
+  state: '●',
+  note: '✎',
+  count: '#',
+}
+// The fields an event needs: its node, its edge, its state, its text and its value.
+function Fields({
+  m,
+  names,
+  routes,
+  set,
+}: {
+  m: Mark
+  names: Record<string, string>
+  routes: Record<string, string>
+  set: (v: Partial<Mark>, group?: string) => void
+}) {
+  if (!isEvent(m.type)) return <span className="markFields" />
+  return (
+    <span className="markFields">
+      {(m.type === 'focus' || m.type === 'state' || m.type === 'note') && (
+        <Select
+          label="Düğüm"
+          value={m.node ?? ''}
+          options={m.type === 'focus' ? { '': 'Odağı kaldır', ...names } : names}
+          onChange={(node) => set({ node: node || undefined })}
+        />
+      )}
+      {m.type === 'send' && (
+        <Select
+          label="Bağlantı"
+          value={m.from + '>' + m.to}
+          options={routes}
+          onChange={(v) => {
+            const [from, to] = v.split('>')
+            set({ from, to })
+          }}
+        />
+      )}
+      {m.type === 'state' && (
+        <Select
+          label="Durum"
+          value={m.state ?? 'ok'}
+          options={eventStates}
+          onChange={(state) => set({ state: state as EventStateName })}
+        />
+      )}
+      {(m.type === 'note' || m.type === 'send' || m.type === 'count') && (
+        <input
+          className="markText"
+          aria-label={m.type === 'count' ? 'Sayaç adı' : m.type === 'note' ? 'Not' : 'Akış etiketi'}
+          placeholder={m.type === 'send' ? 'Etiket (isteğe bağlı)' : ''}
+          maxLength={40}
+          value={m.text ?? ''}
+          onChange={(e) => set({ text: e.target.value }, 'text' + m.id)}
+        />
+      )}
+      {m.type === 'count' && (
+        <input
+          aria-label="Sayaç değeri"
+          type="number"
+          step="1"
+          value={m.value ?? 0}
+          onChange={(e) => set({ value: Math.round(+e.target.value || 0) }, 'value' + m.id)}
+        />
+      )}
+    </span>
   )
 }

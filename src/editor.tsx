@@ -8,7 +8,8 @@ import { clipCues, tick, precise } from './model'
 import { CaptionPanel } from './captions'
 import { PlanPanel } from './planner'
 import { MarkPanel } from './markpanel'
-import { markKeys, markTypes, clipMarks, type Mark, type MarkType } from './marks'
+import { diagramFor } from './diagram'
+import { markKeys, markTypes, clipMarks, nextEvent, type Mark, type MarkType } from './marks'
 import { clipCode } from './code'
 import { CodePanel } from './codepanel'
 import { SentencePanel } from './sentence'
@@ -309,11 +310,16 @@ export function Editor({
         if (rec !== null) {
           if (paused || recMarks.current.length >= 500 || e.repeat) return
           const t = tick(recTime.current)
-          recMarks.current.push({ id: uid().slice(0, 8), type, t })
+          recMarks.current.push(nextEvent(type, recMarks.current, diagramFor(s), t, uid().slice(0, 8)))
           flash(type)
         } else if (offset < s.seconds - 0.05) {
           patch(
-            { marks: [...(s.marks ?? []), { id: uid().slice(0, 8), type, t: tick(offset) }] },
+            {
+              marks: [
+                ...(s.marks ?? []),
+                nextEvent(type, s.marks ?? [], diagramFor(s), tick(offset), uid().slice(0, 8)),
+              ],
+            },
             s.id + 'marks',
           )
           flash(type)

@@ -2,6 +2,7 @@ import { type Scene } from './model.ts'
 import { captionRows, lines, sceneMarks } from './render.ts'
 import { theme, lowContrast } from './theme.ts'
 import { diagramFor, labelOverlaps, groupIssues } from './diagram.ts'
+import { eventIssues } from './marks.ts'
 
 export type Finding = { index: number; aspect: '16:9' | '9:16' | 'Stil'; text: string }
 // Checks that do not need a canvas, so they run on every edit and in tests.
@@ -42,6 +43,8 @@ export function audit(scenes: Scene[]): Finding[] {
               .join(', ') +
             (pairs.length > 2 ? ' ve ' + (pairs.length - 2) + ' çift daha' : ''),
         })
+    // Events that point at a missing node or edge would silently show nothing.
+    for (const text of eventIssues(s.marks, d)) out.push({ index, aspect: 'Stil', text })
     for (const vertical of [false, true])
       for (const text of groupIssues(d, vertical, status))
         out.push({ index, aspect: vertical ? '9:16' : '16:9', text })

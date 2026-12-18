@@ -126,7 +126,7 @@ test('project check rejects an invalid diagram and checks diagram labels', () =>
   assert.match(checkProject(p, 'Ayşe Yılmaz'), /Diyagram/)
 })
 
-test('node library: every part and both states, all in the schema', async () => {
+test('node library: every part and every state, all in the schema', async () => {
   const { items, states, sample, zones, stateNames } = await import('../src/diagram.ts')
   assert.deepEqual([...items].sort(), [
     'clock',
@@ -143,7 +143,7 @@ test('node library: every part and both states, all in the schema', async () => 
     'user',
     'worker',
   ])
-  assert.deepEqual([...states], ['slow', 'fail'])
+  assert.deepEqual([...states], ['slow', 'fail', 'ok'])
   // States are written out too, not shown by colour alone.
   assert.match(stateNames.fail, /hata/)
   assert.match(stateNames.slow, /yavaş/)

@@ -1848,6 +1848,35 @@ label.inline input {
 .markStrip .mark.hold {
   background: #c9d2e3;
 }
+.markStrip .mark.event {
+  top: auto;
+  bottom: 6px;
+  background: #b9a2ff;
+}
+.markAdd {
+  flex-direction: column;
+  align-items: stretch;
+}
+.markAdd .row {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.markFields {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+.markList .row {
+  justify-content: flex-start;
+}
+.markAdd small {
+  min-width: 110px;
+}
+.markList input.markText {
+  width: 200px;
+}
 .markList .row {
   gap: 6px;
   margin-bottom: 6px;

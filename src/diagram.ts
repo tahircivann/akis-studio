@@ -36,9 +36,13 @@ export const itemNames: Record<Item, string> = {
   cloud: 'Bulut',
 }
 // A node's health. Normal needs no field; slow and failed nodes change colour and get a symbol.
-export const states = ['slow', 'fail'] as const
+export const states = ['slow', 'fail', 'ok'] as const
 export type NodeState = (typeof states)[number]
-export const stateNames: Record<NodeState, string> = { slow: '… yavaş', fail: '✕ hata' }
+export const stateNames: Record<NodeState, string> = {
+  slow: '… yavaş',
+  fail: '✕ hata',
+  ok: '✓ tamam',
+}
 // Colours come from the channel palette only, so every diagram stays on-brand.
 export const palette = {
   blue: '#439cff',

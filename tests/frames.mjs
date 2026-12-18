@@ -77,6 +77,22 @@ try {
       title: 'Arka plan işi · tüm parçalar',
       diagram: sample(),
     })
+    // General narrator events at 2.5 s: focus, a send in flight, a note, a counter, a state (S33).
+    scenes.push({
+      id: 'events',
+      kind: 'flow',
+      seconds: 10,
+      notes: '',
+      title: 'Adım adım · olaylar',
+      diagram: zones(),
+      marks: [
+        { id: 'f', type: 'focus', t: 0.5, node: 'tool' },
+        { id: 'c', type: 'count', t: 1, text: 'Silinecek satır', value: 1240 },
+        { id: 'st', type: 'state', t: 1, node: 'warehouse', state: 'ok' },
+        { id: 'n', type: 'note', t: 1.5, node: 'tool', text: 'Önce kuru çalıştır' },
+        { id: 's', type: 'send', t: 2, from: 'manifest', to: 'tool', text: 'manifest' },
+      ],
+    })
     const sheets = {},
       prints = {}
     for (const look of themeIds)
