@@ -1,0 +1,42 @@
+name: Pages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test && npm run build
+      - name: Test editor under an HTTPS project subpath
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: npm run e2e
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Verify the deployed HTTPS editor with synthetic input
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          PAGES_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          test -n "$PAGES_URL"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 "$PAGES_URL" -o /dev/null
+          npm run e2e

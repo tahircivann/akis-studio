@@ -1,0 +1,93 @@
+# Akış Studio
+
+[Görev listesi](TASKS.md) · [Test ve ölçüm sonuçları](RESULTS.md)
+
+Günlük teknik öğrenimlerini kısa videolara ve mülakat kartlarına dönüştür. Anlatım sana ait. Mikrofon kaydı, dosyadan ses ekleme, sahne düzenleme, animasyon, önizleme ve kodlama tarayıcıda çalışır.
+
+## Hazır ZIP'ten çalıştırma
+
+1. ZIP dosyasını çıkar. Node.js 24 LTS kullanılması önerilir.
+2. Çıkardığın `akis` klasöründe terminal açıp `node start.mjs` çalıştır. Windows'ta `Baslat.cmd`, macOS'ta `sh Baslat.command` da aynı komutu çalıştırır.
+3. Güncel masaüstü Chrome veya Edge ile **http://127.0.0.1:4173/** adresini aç. Terminali açık tut. Durdurmak için Ctrl+C kullan.
+
+Hazır pakette derlenmiş `dist` dizini bulunur. Bu yüzden ilk çalıştırma için npm kurulumu, internet, FFmpeg, hesap veya API anahtarı gerekmez. HTML dosyasını çift tıklamak yerine yerel sunucuyu kullan. Sunucu yalnızca bu bilgisayarın ağ arayüzünde dinler ve sadece derlenmiş statik dosyaları sunar. Farklı bir port kullanmak istersen PORT ortam değişkenini ayarla.
+
+## İlk video
+
+- Açılışta beş sahnelik bir önbellekleme projesi var. Oynat düğmesiyle izle. Başlığı değiştirmek için üstteki proje adına tıkla.
+- Zaman çizelgesinde bir sahne seç. Başlığı, animasyonu, süreyi ve sadece senin göreceğin konuşma notunu düzenle. Süre kutusunda Enter'a bas.
+- **Ses kaydet** ile mikrofon izni ver. Notlarını büyük görmek için kayıt sırasında genişlet simgesine tıkla. Duraklatabilir ve devam edebilirsin. **Kaydı durdur** seçildiğinde sahne süresi yukarı yuvarlanarak ses uzunluğuna uyar. **Ses yükle** de aynı işi mevcut bir ses dosyasıyla yapar.
+- **Kaydı düzenle** ile baştan istediğin kadar saniye kes, sahne süresini ayarlayıp sondan kırp veya ses düzeyini değiştir. Kayıt kısa ise kalan kısım sessizdir. Yeni bir kayıt eskisinin yerini alır. İlk kaydı saklamak istiyorsan önce orijinali indir.
+- Oynatma çubuğundan sahnenin içindeki bir noktaya git. Makas düğmesi en yakın 0,1 saniyede böler. İki bölüm aynı orijinal kaydın ardışık kısımlarını kullanır. Bir cümleyi çıkarmak için iki kesim yapıp aradaki sahneyi sil. Kopyalama ve sıralama düğmeleri veya sürükle bırak ile düzenle.
+- **Dışa aktar** ekranında sesini ve görüntüdeki yazıları kontrol ettikten sonra 720p veya 1080p seç. **Videoyu oluştur** bittiğinde videoyu indir. Kapak görseli ilk sahneden alınır. Bölüm listesi düz metindir. YouTube'a yükleme sana aittir.
+- Klavye odağı bir form kontrolünde değilken boşluk oynatır veya duraklatır. Sol ve sağ oklar bir saniye ilerler veya geri gider.
+
+## Ses, altyazı ve dikey video
+
+1. **Kaydı düzenle** ekranında ses dalgasının iki kenarını sürükle veya başlangıç ve süreyi 0,1 saniye adımlarla yaz. Dinle ile seçimi kontrol et. Geri al ve yinele düğmeleri ya da Ctrl/Cmd+Z ve Ctrl/Cmd+Shift+Z son 40 düzenlemeyi kapsar. Düzenleme geçmişi proje kapanınca sıfırlanır.
+2. **Altyazılar → Türkçe / English → Yazıya dök** seç. Paketteki Whisper Tiny modeli tarayıcıda çalışır. Kayıt veya metin sunucuya gönderilmez. Her satırın metnini ve sahneye göre zamanını düzenle. Algılanan risklerin proje içindeki konumu uyarıda görünür. Otomatik dökümden sonra altyazı dışında belirgin ses kalırsa ilk boşluğun zamanını gösterir. Gürültü de bu uyarıyı tetikleyebilir. Hatalı tanımalar ve eksik cümleler olabilir. Kaydı mutlaka dinle. Ses ve altyazı birbirinden bağımsızdır.
+3. **Uygula** ile satırları sahneye ekle. Seçilen sahne için SRT veya VTT indirebilirsin. Tüm video için **Dışa aktar** ekranında gizlilik onayı verince seçili sahnelerin birleşik altyazılarını indirebilirsin. Videoya gömmek isteğe bağlıdır.
+4. Oynatıcının **16:9** düğmesi **9:16** önizlemesine geçer. **Dışa aktar → Shorts** altında sahneleri seç. Dikey çıktı 1080 × 1920 veya 720 × 1280 olur. Azami süre 180 saniye. Başlık, diyagram ve altyazı için ayrı alanlar ayrılır.
+5. **Yeni proje → Hazır konu seç → Dayanıklı API tasarımı** ile istek kotası, yeniden deneme ve devre kesici animasyonlarını hem normal akışta hem hata durumunda incele.
+
+## Günlük öğrenim ve mülakat
+
+**Yeni proje → Günlük notlarımdan oluştur** ile her satır bir sahne olur. Başlık ile konuşma notunu dikey çizgiyle ayırabilirsin.
+
+```text
+İstek | Bir API isteği neden tekrar gönderilir?
+Çözüm | Aynı işlemin iki kez yazılmasını önlemek için bir anahtar kullanabiliriz.
+Veri katmanı | Veritabanında benzersizlik kısıtı eşzamanlı istekleri nasıl etkiler?
+```
+
+Şablon seçimi anahtar sözcüklerle yapılır. Otomatik seçimi sahne ayarlarında değiştirebilirsin. Hazır konu havuzunda önbellekleme, yük dengeleme, asenkron mesajlaşma, idempotency ve dayanıklı API tasarımı var. Sıfırdan başlamak için boş proje seç. 17 sahne türü projeler arasında yeniden kullanılır.
+
+**Mülakat → Bugünkü tekrar** tüm projelerde zamanı gelen kartları tek sırada gösterir. Provayı başlatınca cevap süren ölçülür. Mikrofon kaydı yapılmaz. Zorlandığın konular tekrar sayılarına göre sıralanır. Tek projeyle çalışmak için aşağıdan proje seç, kendi cevabını sözlü veya yazılı ver, örnek cevabı aç ve kendini değerlendir. Yazdığın deneme cevabı saklanmaz. Biliyorum seçimi 1, 3, 7, 14, 30, 60 günlük tekrar aralıklarını uygular. Tekrar et seçimi kartı bugüne alır. Kartları ekleyebilir, düzenleyebilir veya silebilirsin.
+
+## Gizlilik ve yedekleme
+
+- Yalnızca kamuya açık ve genelleştirilmiş teknik bilgileri gir. Ham iş notu, kişisel veri, özel isim, adres veya erişim bilgisi kullanma. Engellemek istediğin adları **Ayarlar → Ek yasaklı sözcükler** alanına virgülle ayırarak yaz. Liste yalnızca ayarladığın tarayıcı ve site adresinde saklanır.
+- Metin filtresi bazı adları, belirteçleri, bağlantıları ve adresleri yakalar. Otomatik kontrol eksiksiz değildir. Düzenleyicide yaptığın değişiklikler uyarı verilse bile yerel depoya yazılabilir. Yalnızca Yazıya dök seçilen sahneler konuşma tanımadan geçirilir. Dışa aktarmadan önce her sahneyi dinle.
+- Projeler ve sesler IndexedDB'de, tercihler ve günlük sayaç localStorage'da tutulur. Şifreleme veya hesap eşitlemesi yoktur. Tarayıcı verileri silinirse veya depolama kotası aşılırsa kayıtlar kaybolabilir. Gizli pencere kullanma.
+- **Projelerim → Yedek indir** ile `.akis` dosyası al. **Yedek aç** içeriği ayrı proje olarak ekler. Yedekler konuşma notlarını, orijinal sesleri ve kartları içerir. Bunları herkese açık bir depoya koyma.
+- Her tarayıcı ve site kökeninin deposu ayrıdır. localhost, 127.0.0.1, farklı portlar ve GitHub Pages arasında taşımak için yedek kullan. Aynı alan adındaki farklı GitHub Pages yolları depolamayı paylaşabilir. Başka uygulamaların erişmesinden endişe ediyorsan yerel sürümü kullan.
+
+## İsteğe bağlı Ollama
+
+Sadece localhost ve 127.0.0.1 üzerinden açılan sürümde etkin. Şablonlarla çalışmak hiçbir token harcamaz. Yerel model gerekiyorsa güncel Ollama kur, `ollama pull qwen3:4b` ile modeli indir ve Ollama servisini başlat. **Ayarlar** bölümünde model adıyla günlük token hedefini belirle. **Yeni proje → Ollama ile taslak oluştur** seç. Yalnızca cihazda çalışan modelleri kullan. Onayladığın başlık ve notlar yerel Ollama servisine gider. Ses gönderilmez.
+
+**Kısa** biçimde model beş alan üretir, uygulama bunları üç sahneye ve beş karta dönüştürür. Çıktı sınırı 420 tokendır. **Tam** biçimde tüm taslağı model üretir ve sınır 850 tokendır. Giriş tokenları ayrıca sayılır. Ayarlarda son isteğin süresini ve tokenlarını kontrol et. Model çalışmaz veya yanıt tekrar içerirse notlarını koruyarak şablona geçebilirsin.
+
+Adres sabittir (`http://127.0.0.1:11434/api/generate`). Tarayıcı kökeni engellenirse Ollama'nın OLLAMA_ORIGINS ayarında sadece kullandığın yerel arayüz adresine izin ver. Sayaç, başarıyla alınan yanıtların prompt_eval_count ve eval_count değerlerini toplar. İstek öncesinde tahmini pay ve çıktı sınırı kullanılır. Bu bir faturalandırma garantisi değildir. Modelin teknik doğruluğunu kontrol et.
+
+## GitHub Pages
+
+Statik derlemenin adresleri görecelidir. Bir repo alt dizininde de çalışır.
+
+1. Proje kökünü, gizli `.github/workflows/pages.yml` dosyasıyla birlikte kendi GitHub deposuna ekle. Sesleri, yedekleri, yerel ayarları ve test dosyası çıktılarını ekleme. `.gitignore` bu amaçla dahil edildi.
+2. Deponun **Settings → Pages → Build and deployment → Source** alanından **GitHub Actions** seç.
+3. **Actions → Pages → Run workflow** çalıştır. Kod gönderimi tek başına siteyi yayınlamaz. İş akışı birim testlerini çalıştırır, derler, yerel HTTPS testini yapar ve yalnızca `dist` içeriğini yayınlar. Son adım yayınlanan URL’yi sentetik mikrofonla ayrı bir tarayıcı profilinde test eder. Erişimi kısıtlı sitelerde bu test oturum açamaz.
+4. Oluşan HTTPS adresini aç. Mikrofon iznini bu alan adına ayrıca ver. GitHub Pages sürümünde Ollama seçeneği yoktur. Whisper tarayıcıda çalışır. Statik dosyalara API anahtarı koyma.
+
+## Kaynaktan geliştirme
+
+Node.js 24 ve curl gereklidir. İlk derlemede npm bağımlılıklarına ek olarak sabit sürümlü Whisper Tiny dosyaları Hugging Face üzerinden alınır ve SHA-256 ile doğrulanır. Model ağırlıkları Git geçmişine dahil edilmez. Hazır uygulama ZIP dosyası model dahil çevrimdışı çalışır.
+
+Kaynak kodundan başlamak için aşağıdaki komutları kullan. Geliştirme sunucusunu son komutla açabilirsin.
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run build
+npm run dev
+```
+
+`npm run build` çıktıyı yeniler. Üretim derlemesini test etmek için `npm run e2e` çalıştır. Test, sistemdeki /usr/bin/chromium, CHROMIUM_PATH ortam değişkeni veya `npx playwright install chromium` ile kurulan tarayıcıyı kullanır. Test profili ayrıdır. Mikrofon ve Ollama API yanıtı simüle edilir. Gerçek video dosyaları test-output altında oluşur. Test kendi geçici HTTPS sunucusuyla /studio/ alt yolunu kullanır. Test sertifikası için OpenSSL gereklidir. `npm run test:shorts` ile dikey örnek videoyu, altyazılarını ve düzenlenebilir .akis yedeğini oluşturabilirsin.
+
+React + TypeScript + Vite arayüzü, Three.js ortografik kamerası ve sahne dönüşümleri, Canvas 2D çizimi, Web Audio ve WebCodecs / Mediabunny kodlama. AAC desteklenmediğinde yerel WASM kodlayıcısı gerektiğinde yüklenir. Üçüncü taraf lisansları public/NOTICE.txt içindedir.
+
+### Sınırlar
+
+- Proje başına 40 sahne ve 25 kart. Sahne başına 0,1–600 saniye, içe aktarılan ses başına en fazla 80 MB. Tek videoda en fazla 15 dakika, yedek içe aktarmada 300 MB.
+- Doğrudan diske yazma desteklenen tarayıcılarda kullanılabilir. 3 dakika ve üzerindeki projelerde varsayılan olarak açıktır. Diğer durumlarda çıktı bellekte hazırlanır. Uzun videolarda sekmeyi açık tut ve gerektiğinde 720p seç. MP4 için H.264, WebM için VP9 kodlama desteği gerekir. Cihazına bağlı olarak tarayıcı her ikisini de sunmayabilir.
+- Kendi sesini kaydetme ve sahne temelli video düzenleme odaklıdır. Kamera çekimi, harici videoyu içe aktarma ve otomatik yayınlama dahil değildir.

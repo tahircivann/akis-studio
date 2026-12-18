@@ -1,0 +1,690 @@
+// Orthographic Three.js scene graph projected into Canvas2D. The same deterministic
+// renderer drives thumbnails, scrubbing and offline WebCodecs frames, even without WebGL.
+import { OrthographicCamera, Vector3, Object3D, CatmullRomCurve3, Vector2, Color } from 'three'
+import { pad, type Scene, type Kind } from './model.ts'
+type C = CanvasRenderingContext2D
+type P = [number, number]
+type Item = 'laptop' | 'rack' | 'data' | 'redis' | 'queue' | 'load'
+type Node = [Item, string, number, number, number, string]
+const blue = '#439cff',
+  purple = '#a382ff',
+  green = '#38e7b5',
+  red = '#ff605e',
+  amber = '#ffba50'
+function routed(label: string, color: string): Node[] {
+  return [
+    ['laptop', blue, 285, 510, 0.91, 'İstemci'],
+    ['load', color, 800, 451, 0.94, label],
+    ['rack', purple, 1315, 510, 0.91, 'API'],
+  ]
+}
+const layouts: Record<Kind, Node[]> = {
+  limit: routed('İstek kotası', green),
+  throttled: routed('Kota dolu', red),
+  retry: routed('İstek', green),
+  backoff: routed('Yeniden dene', amber),
+  breaker: routed('Kapalı devre', green),
+  open: routed('Açık devre', red),
+  flow: [
+    ['laptop', blue, 300, 548, 1, 'İstemci'],
+    ['rack', purple, 800, 451, 1.04, 'API Sunucusu'],
+    ['data', green, 1300, 548, 1, 'Veritabanı'],
+  ],
+  cache: [
+    ['rack', purple, 308, 527, 0.95, 'API Sunucusu'],
+    ['redis', red, 800, 441, 1.08, 'Redis'],
+    ['data', green, 1292, 527, 0.95, 'Veritabanı'],
+  ],
+  miss: [
+    ['redis', red, 300, 548, 1, 'Önbellek'],
+    ['rack', purple, 800, 451, 1, 'API Sunucusu'],
+    ['data', amber, 1300, 548, 1, 'Veritabanı'],
+  ],
+  hit: [
+    ['rack', purple, 477, 514, 1.23, 'API Sunucusu'],
+    ['redis', green, 1123, 514, 1.23, 'Önbellek'],
+  ],
+  cluster: [
+    ['laptop', blue, 265, 500, 0.94, 'İstemci'],
+    ['load', green, 755, 500, 1, 'Yük dengeleyici'],
+    ['rack', purple, 1275, 274, 0.68, 'API 1'],
+    ['rack', purple, 1275, 670, 0.68, 'API 2'],
+  ],
+  queue: [
+    ['rack', purple, 285, 537, 1, 'Üretici'],
+    ['queue', amber, 800, 440, 1.08, 'Kuyruk'],
+    ['rack', blue, 1315, 537, 1, 'Tüketici'],
+  ],
+  db: [
+    ['rack', purple, 490, 505, 1.2, 'API Sunucusu'],
+    ['data', green, 1110, 505, 1.2, 'Veritabanı'],
+  ],
+  api: [['rack', purple, 800, 548, 1.54, 'API Sunucusu']],
+  redis: [['redis', red, 800, 540, 1.6, 'Redis']],
+  compare: [
+    ['laptop', blue, 262, 517, 0.9, 'İstemci'],
+    ['rack', purple, 717, 517, 0.95, 'API'],
+    ['redis', red, 1264, 280, 0.7, 'Önbellek'],
+    ['data', green, 1264, 662, 0.7, 'Veritabanı'],
+  ],
+  text: [],
+}
+function mix(hex: string, f: number) {
+  const col = new Color(hex).lerp(
+    new Color(f > 0 ? 0xffffff : 0x020416),
+    f > 0 ? f : 1 - (1 + f) ** 2.5,
+  )
+  return '#' + col.getHexString()
+}
+function gradient(c: C, x: number, y: number, u: number, v: number, ...colors: string[]) {
+  const g = c.createLinearGradient(x, y, u, v)
+  colors.forEach((s, i) => g.addColorStop(i / (colors.length - 1), s))
+  return g
+}
+function glow(c: C, x: number, y: number, r: number, color: string, opacity = 1) {
+  c.save()
+  c.globalAlpha *= opacity
+  const g = c.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, color)
+  g.addColorStop(1, color + '00')
+  c.fillStyle = g
+  c.fillRect(x - r, y - r, r * 2, r * 2)
+  c.restore()
+}
+function poly(c: C, p: P[], fill: string | CanvasGradient, stroke?: string, width = 1.5, round = 0) {
+  c.beginPath()
+  if (round) {
+    const [x, y] = p[0],
+      last = p.at(-1)!
+    c.moveTo((x + last[0]) / 2, (y + last[1]) / 2)
+    p.forEach(([a, b], i) => {
+      const [u, v] = p[(i + 1) % p.length]
+      c.arcTo(a, b, u, v, round)
+    })
+  } else p.forEach(([x, y]) => c.lineTo(x, y))
+  c.closePath()
+  c.fillStyle = fill
+  c.fill()
+  if (stroke) {
+    c.lineWidth = width
+    c.strokeStyle = stroke
+    c.stroke()
+  }
+}
+function line(c: C, p: P[], col: string | CanvasGradient, width = 2) {
+  c.beginPath()
+  p.forEach(([x, y]) => c.lineTo(x, y))
+  c.strokeStyle = col
+  c.lineWidth = width
+  c.stroke()
+}
+function circle(c: C, x: number, y: number, r: number, color: string) {
+  c.beginPath()
+  c.arc(x, y, r, 0, Math.PI * 2)
+  c.fillStyle = color
+  c.fill()
+}
+const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 5000)
+camera.position.set(0, 510, 1000)
+camera.lookAt(0, 0, 0)
+camera.updateMatrixWorld()
+function device(c: C, [type, col, cx, cy, scale, label]: Node, thumb: boolean) {
+  c.save()
+  c.translate(cx, cy)
+  c.scale(scale, scale)
+  const obj = new Object3D()
+  obj.rotation.y = type === 'laptop' ? 0.59 : -0.65
+  obj.updateMatrixWorld()
+  const v3 = new Vector3()
+  const pt = (x: number, z: number, y: number): P => {
+    const v = v3.set(x, y, z).applyMatrix4(obj.matrixWorld).project(camera)
+    return [v.x, -v.y]
+  }
+  const tint = (f: number) => mix(col, f)
+  const corners = (w: number, d: number, y: number, x = 0, z = 0): P[] => [
+    pt(x - w / 2, z - d / 2, y),
+    pt(x + w / 2, z - d / 2, y),
+    pt(x + w / 2, z + d / 2, y),
+    pt(x - w / 2, z + d / 2, y),
+  ]
+  const slab = (
+    w: number,
+    d: number,
+    y: number,
+    h: number,
+    top: string | CanvasGradient,
+    side: string | CanvasGradient,
+    edge: string,
+    r = 8,
+    x = 0,
+    z = 0,
+  ) => {
+    const a = corners(w, d, y, x, z),
+      b = corners(w, d, y - h, x, z)
+    const [l, f, rt] = type === 'laptop' ? [0, 3, 2] : [3, 2, 1]
+    poly(c, [a[l], a[f], a[rt], b[rt], b[f], b[l]], side, edge, 1.5, Math.min(r, h * 0.22))
+    line(c, [a[f], b[f]], edge, 1.5)
+    poly(c, a, top, edge, 2, r)
+  }
+  const shade = (n: number) =>
+    gradient(c, -n, 0, n, 0, tint(-0.78), tint(-0.58), tint(-0.43), tint(-0.85), tint(-0.69))
+  c.save()
+  c.scale(1, 0.54)
+  glow(c, 0, 0, 330, col, 0.33)
+  c.restore()
+  slab(280, 280, -6, 16, '#0e1221', '#0a0c1a', tint(-0.45), 12)
+  c.shadowColor = col
+  c.shadowBlur = 15
+  slab(279, 279, 1, 6, tint(-0.34), col, col, 12)
+  c.shadowBlur = 0
+  slab(
+    284,
+    284,
+    22,
+    22,
+    gradient(c, -145, -55, 145, 35, tint(-0.47), tint(-0.85), tint(-0.55)),
+    shade(204),
+    tint(-0.12),
+    12,
+  )
+  poly(c, corners(264, 264, 23), '#090f2277', col + '85', 1.4, 7)
+  if (type === 'rack') {
+    for (let i = 0; i < 3; i++) {
+      const y = 95 + i * 81
+      c.shadowBlur = 15
+      c.shadowColor = col
+      slab(190, 182, y - 61, 10, tint(-0.43), tint(-0.18), tint(-0.13), 6)
+      c.shadowBlur = 0
+      slab(
+        216,
+        202,
+        y,
+        65,
+        gradient(c, -120, -240, 120, -174, tint(-0.03), tint(-0.38), tint(-0.55)),
+        gradient(c, -142, 0, 144, 0, tint(-0.59), tint(-0.46), tint(-0.53), tint(-0.82), tint(-0.74)),
+        tint(0.06),
+        6,
+      )
+      poly(
+        c,
+        [pt(-95, 102, y - 10), pt(95, 102, y - 10), pt(95, 102, y - 55), pt(-95, 102, y - 55)],
+        '#0e0c2e99',
+        tint(-0.28),
+        1,
+        4,
+      )
+      for (let j = 0; j < 3; j++) {
+        const [x, b] = pt(-72 + j * 21, 103, y - 31)
+        glow(c, x, b, 15, col, 0.82)
+        circle(c, x, b, 5, j === 0 ? '#b9fff4' : '#f1deff')
+      }
+      for (let j = 0; j < 7; j++)
+        line(c, [pt(20 + j * 10, 103, y - 21), pt(20 + j * 10, 103, y - 43)], tint(-0.08), 3)
+      for (let j = 0; j < 11; j++)
+        line(c, [pt(109, -70 + j * 9, y - 20), pt(109, -70 + j * 9, y - 45)], tint(-0.51), 3)
+    }
+    poly(c, corners(194, 181, 258), 'transparent', '#ffffff38', 1.4, 4)
+  } else if (type === 'data') {
+    const disk = (
+      y: number,
+      h: number,
+      r: number,
+      side: string | CanvasGradient,
+      top: string | CanvasGradient,
+      edge: string,
+    ) => {
+      const ry = r * 0.452
+      c.beginPath()
+      c.ellipse(0, y + h, r, ry, 0, 0, Math.PI)
+      c.lineTo(-r, y)
+      c.ellipse(0, y, r, ry, 0, Math.PI, 2 * Math.PI)
+      c.closePath()
+      c.fillStyle = side
+      c.fill()
+      c.strokeStyle = edge
+      c.lineWidth = 2
+      c.stroke()
+      c.beginPath()
+      c.ellipse(0, y, r, ry, 0, 0, Math.PI * 2)
+      c.fillStyle = top
+      c.fill()
+      c.stroke()
+    }
+    for (let i = 0; i < 3; i++) {
+      const y = -94 - i * 70
+      c.shadowBlur = 18
+      c.shadowColor = col
+      disk(y + 51, 17, 99, tint(0.26), col, col)
+      c.shadowBlur = 0
+      disk(
+        y,
+        59,
+        114,
+        gradient(c, -114, 0, 114, 0, tint(-0.45), tint(-0.09), tint(-0.34), tint(-0.64), tint(-0.44)),
+        gradient(c, -90, y - 30, 55, y + 53, tint(0.32), col, tint(-0.28)),
+        tint(0.25),
+      )
+      const x = 59
+      glow(c, x, y + 72, 16, col, 0.8)
+      circle(c, x, y + 72, 5, '#dcfff6')
+    }
+    c.beginPath()
+    c.ellipse(0, -234, 101, 44, 0, 0, Math.PI * 2)
+    c.strokeStyle = '#ffffff77'
+    c.lineWidth = 1.8
+    c.stroke()
+  } else if (type === 'laptop') {
+    slab(
+      252,
+      175,
+      40,
+      13,
+      gradient(c, -70, 0, 70, 0, tint(-0.5), tint(-0.15), tint(-0.36)),
+      shade(132),
+      tint(0.25),
+      5,
+    )
+    for (let i = 0; i < 5; i++)
+      for (let j = 0; j < 13; j++)
+        poly(c, corners(14, 12, 42, -101 + j * 17, -54 + i * 16), tint(-0.72), undefined, 1, 1)
+    poly(c, corners(73, 39, 42, 0, 55), tint(-0.45), tint(0.15), 1, 2)
+    const face = (x: number, y: number, z = 0) => pt(x, -79 - (y - 40) * 0.145 + z, y)
+    const scr = (r: number, z: number) => [
+      face(-127 + r, 42 + r, z),
+      face(127 - r, 42 + r, z),
+      face(127 - r, 216 - r, z),
+      face(-127 + r, 216 - r, z),
+    ]
+    poly(
+      c,
+      [...scr(0, -10).slice(0, 4), face(-127, 216), face(-127, 42)],
+      tint(-0.31),
+      tint(0.22),
+      2,
+      3,
+    )
+    poly(c, scr(0, 0), tint(-0.64), tint(0.4), 3, 8)
+    poly(
+      c,
+      scr(10, 1),
+      gradient(c, -130, -128, 60, -160, tint(-0.24), tint(-0.76), tint(-0.45)),
+      col,
+      2,
+      3,
+    )
+    c.shadowColor = col
+    c.shadowBlur = 17
+    for (const sign of [-1, 1])
+      line(c, [face(sign * 38, 160), face(sign * 65, 130), face(sign * 38, 100)], '#cbfaff', 10)
+    line(c, [face(-13, 89), face(13, 172)], '#ecffff', 10)
+    c.shadowBlur = 0
+  } else if (type === 'redis') {
+    for (let i = 0; i < 3; i++) {
+      const y = 89 + i * 60
+      slab(
+        216,
+        216,
+        y,
+        43,
+        gradient(c, -130, -250, 130, -130, tint(0.12), tint(-0.1)),
+        gradient(c, -135, 0, 135, 0, tint(-0.32), tint(-0.51), tint(-0.68)),
+        tint(0.1),
+        11,
+      )
+    }
+    const h = 211
+    poly(c, corners(70, 62, h, 39, -40), '#fff9f5')
+    const diamond = Array.from({ length: 24 }, (_, i) =>
+      pt(-42 + Math.cos((i * Math.PI) / 12) * 30, 39 + Math.sin((i * Math.PI) / 12) * 30, h),
+    )
+    poly(c, diamond, '#fff9f5')
+    poly(c, [pt(0, 63, h), pt(60, 4, h), pt(67, 66, h)], tint(-0.62))
+    poly(
+      c,
+      Array.from({ length: 10 }, (_, i) =>
+        pt(
+          -43 + Math.cos((i * Math.PI) / 5) * (i % 2 ? 17 : 40),
+          -40 + Math.sin((i * Math.PI) / 5) * (i % 2 ? 17 : 40),
+          h,
+        ),
+      ),
+      'white',
+    )
+  } else {
+    for (let i = 0; i < 3; i++) slab(138, 138, 84 + i * 63, 48, tint(-0.2), shade(86), col)
+    if (type === 'load') {
+      line(
+        c,
+        [
+          [0, -139],
+          [0, -174],
+          [-31, -196],
+        ],
+        'white',
+        7,
+      )
+      line(
+        c,
+        [
+          [0, -174],
+          [31, -196],
+        ],
+        'white',
+        7,
+      )
+    }
+  }
+  c.restore()
+  if (thumb) return
+  c.fillStyle = '#edf3ff'
+  c.font = '600 33px Inter'
+  c.textAlign = 'center'
+  c.fillText(label, cx, cy + 134 * scale + 34)
+}
+function path(a: Node, b: Node) {
+  const dx = b[2] - a[2],
+    dy = b[3] - a[3]
+  if (b[2] - a[2] > 920)
+    return new CatmullRomCurve3([
+      new Vector3(a[2], a[3], 0),
+      new Vector3(800, 701, 0),
+      new Vector3(b[2], b[3], 0),
+    ])
+  const points = [
+    new Vector3(a[2], a[3], 0),
+    new Vector3(a[2] + dx * 0.3, a[3] + dy * 0.3, 0),
+    new Vector3(b[2] - dx * 0.3, b[3] - dy * 0.3, 0),
+    new Vector3(b[2], b[3], 0),
+  ]
+  return new CatmullRomCurve3(points)
+}
+const aDistance = (a: Node, b: Node) => Math.hypot(a[2] - b[2], a[3] - b[3])
+function link(c: C, a: Node, b: Node, t: number, still = false) {
+  const curve = path(a, b)
+  const points = curve.getPoints(32).map((v) => [v.x, v.y] as P)
+  if (still) {
+    const g = gradient(c, a[2], a[3], b[2], b[3], a[1], b[1])
+    c.save()
+    c.globalAlpha = 0.16
+    line(c, points, g, 16)
+    c.globalAlpha = 0.35
+    line(c, points, g, 5)
+    c.globalAlpha = 1
+    c.setLineDash([12, 13])
+    line(c, points, g, 4)
+    c.restore()
+  } else {
+    const cycle = (t + 1.1) % 4.4
+    const returning = cycle >= 2.2
+    const span = 0.5 - ((a[4] + b[4]) * 65) / aDistance(a, b)
+    const u = 0.5 + Math.max(0.15, span) * Math.sin(Math.PI * (cycle / 2.2 - 0.5))
+    const tail = (returning ? 1 : -1) * 0.075 * Math.cos(Math.PI * (cycle / 2.2 - 0.5))
+    const v = curve.getPointAt(u),
+      p = curve.getPointAt(Math.max(0, Math.min(1, u - Math.abs(tail) * (returning ? -1 : 1))))
+    const color = mix(returning ? b[1] : a[1], 0.32)
+    line(
+      c,
+      [
+        [p.x, p.y],
+        [v.x, v.y],
+      ],
+      gradient(c, p.x, p.y, v.x, v.y, color + '00', color),
+      6,
+    )
+    glow(c, v.x, v.y, 34, returning ? b[1] : a[1])
+    glow(c, v.x, v.y, 16, color)
+    circle(c, v.x, v.y, 6, '#ffffff')
+  }
+}
+function background(c: C) {
+  c.fillStyle = '#080d1a'
+  c.fillRect(0, 0, 1600, 900)
+  glow(c, 800, 395, 870, '#263465', 0.45)
+  glow(c, 360, 560, 550, '#0a3767', 0.23)
+  const center = new Vector2(800, 490)
+  for (let i = -26; i <= 26; i++)
+    for (const d of [-1, 1]) {
+      const y = center.y + i * 57
+      line(
+        c,
+        [
+          [0, y - d * 390],
+          [1600, y + d * 390],
+        ],
+        '#718bd81b',
+        1.3,
+      )
+      for (let j = -7; j <= 7; j++) {
+        const x = center.x + j * 116.92 + (i % 2) * 58.46
+        circle(c, x, y + d * (x - 800) * 0.4875, 1.6, '#8eaeed39')
+      }
+    }
+  const vignette = c.createRadialGradient(800, 470, 180, 800, 470, 936)
+  vignette.addColorStop(0, '#05091300')
+  vignette.addColorStop(1, '#060915c9')
+  c.fillStyle = vignette
+  c.fillRect(0, 0, 1600, 900)
+}
+function status(kind: Kind, t: number) {
+  const n = Math.floor(t) % 8
+  switch (kind) {
+    case 'limit':
+      return '200 OK   ·   Kalan hak ' + (5 - (Math.floor(t) % 5)) + '/5'
+    case 'throttled':
+      return '429   ·   ' + (8 - n) + ' sn sonra dene'
+    case 'retry':
+      return '200 OK   ·   İlk denemede başarı'
+    case 'backoff':
+      return n === 7
+        ? '4. deneme   ·   200 OK'
+        : '503   ·   ' + (n < 1 ? '1 sn' : n < 3 ? '2 sn' : '4 sn') + ' bekle'
+    case 'breaker':
+      return 'Kapalı   ·   İstek iletildi'
+    case 'open':
+      return 'Açık   ·   İstek durduruldu'
+    default:
+      return ''
+  }
+}
+function lines(text: string, limit: number) {
+  const parts: string[] = []
+  for (const word of text.trim().split(/\s+/)) {
+    if (parts.length && parts.at(-1)!.length + word.length + 1 <= limit)
+      parts[parts.length - 1] += ' ' + word
+    else parts.push(word)
+  }
+  return parts
+}
+function subtitle(c: C, scene: Scene, time: number, portrait: boolean) {
+  const cue = scene.cues?.find((u) => time >= u.from && time < u.to)
+  if (!cue) return
+  const x = portrait ? 450 : 800,
+    w = portrait ? 780 : 1490
+  const rows = lines(cue.text, portrait ? 33 : 72)
+  const h = portrait
+    ? Math.min(49, Math.floor(196 / rows.length))
+    : Math.min(38, Math.floor(86 / rows.length))
+  const y = (portrait ? 1508 : 890) - h * rows.length - 14
+  c.save()
+  c.fillStyle = '#030713ed'
+  c.beginPath()
+  c.roundRect(x - w / 2, y, w, h * rows.length + 12, 14)
+  c.fill()
+  c.font = '600 ' + Math.floor(h * 0.8) + 'px Inter'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillStyle = '#fff'
+  rows.forEach((v, i) => c.fillText(v, x, y + 6 + h * (i + 0.5), w - 35))
+  c.restore()
+}
+function badge(c: C, kind: Kind, time: number, x: number, y: number) {
+  const text = status(kind, time)
+  if (!text) return
+  const color =
+    kind === 'open' || kind === 'throttled'
+      ? red
+      : kind === 'backoff' && Math.floor(time) % 8 !== 7
+        ? amber
+        : green
+  c.save()
+  c.font = '600 29px Inter'
+  c.textAlign = 'center'
+  const w = c.measureText(text).width + 62
+  c.fillStyle = '#0c1527'
+  c.strokeStyle = color
+  c.lineWidth = 2
+  c.beginPath()
+  c.roundRect(x - w / 2, y - 31, w, 59, 25)
+  c.fill()
+  c.stroke()
+  c.fillStyle = color
+  c.fillText(text, x, y + 9)
+  c.restore()
+}
+function portraitNodes(nodes: Node[]): Node[] {
+  const coords: Record<number, number[][]> = {
+    1: [[450, 880, 1.55]],
+    2: [
+      [275, 571, 1.06],
+      [600, 1050, 1.06],
+    ],
+    3: [
+      [278, 455, 0.84],
+      [603, 798, 0.84],
+      [278, 1140, 0.84],
+    ],
+    4: [
+      [274, 410, 0.69],
+      [605, 680, 0.69],
+      [261, 979, 0.66],
+      [626, 1097, 0.66],
+    ],
+  }
+  return nodes.map(([type, color, , , , label], i) => {
+    const [x, y, scale] = coords[nodes.length][i]
+    return [type, color, x, y, scale, label]
+  })
+}
+export function makeRenderer(canvas: HTMLCanvasElement) {
+  const vertical = canvas.width < canvas.height
+  const w = vertical ? 900 : 1600,
+    h = vertical ? 1600 : 900
+  const c = canvas.getContext('2d', { alpha: false })!
+  const frame = document.createElement('canvas')
+  frame.width = canvas.width
+  frame.height = canvas.height
+  const base = frame.getContext('2d', { alpha: false })!
+  let last = ''
+  for (const ctx of [base, c]) {
+    ctx.scale(canvas.width / w, canvas.height / h)
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+  }
+  return (scene: Scene, index: number, time: number, thumb = false) => {
+    const nodes = vertical ? portraitNodes(layouts[scene.kind]) : layouts[scene.kind]
+    if (vertical && status(scene.kind, time)) {
+      nodes[0][3] = 522
+      nodes[0][4] = 0.72
+    }
+    const blocked = scene.kind === 'open' || scene.kind === 'throttled'
+    const edges = nodes.slice(1).map((b, i) => [nodes[Math.min(i, 1)], b])
+    if (scene.kind === 'cache') edges[1] = [nodes[0], nodes[2]]
+    if (scene.kind === 'miss') edges[0].reverse()
+    const key = JSON.stringify([scene.kind, scene.title, index, thumb, document.fonts.status])
+    if (last !== key) {
+      last = key
+      base.save()
+      if (vertical) {
+        base.save()
+        base.translate(-970, 0)
+        base.scale(1.78, 1.78)
+        background(base)
+        base.restore()
+      } else background(base)
+      if (thumb) {
+        base.translate(-40, 10)
+        base.scale(1.05, 1.05)
+      }
+      edges.forEach(([a, b], i) => {
+        base.globalAlpha = blocked && i === 1 ? 0.13 : 1
+        link(base, a, b, 0, true)
+      })
+      base.globalAlpha = 1
+      nodes.forEach((n, i) => {
+        base.globalAlpha = blocked && i === 2 ? 0.37 : 1
+        device(base, n, thumb || vertical)
+        if (vertical) {
+          base.textAlign = 'center'
+          base.fillStyle = '#edf3ff'
+          base.font = '600 37px Inter'
+          if (nodes.length === 1) base.fillText(n[5], 450, 1180)
+          else if (nodes.length === 4 && i >= 2) base.fillText(n[5], n[2], n[3] + 135, 300)
+          else base.fillText(n[5], n[2] < 450 ? 661 : 226, n[3] - 32, 340)
+        }
+      })
+      base.restore()
+      if (vertical) {
+        base.save()
+        base.textAlign = 'center'
+        base.font = '500 29px Mono'
+        base.fillStyle = '#69ebba'
+        base.fillText('—  ' + pad(index + 1) + '  —', 450, 97)
+        base.fillStyle = '#fafcff'
+        base.font = '800 52px Manrope'
+        const rows = lines(scene.title, 27),
+          step = Math.min(58, Math.floor((status(scene.kind, time) ? 110 : 148) / rows.length))
+        base.font = '800 ' + step * 0.88 + 'px Manrope'
+        rows.forEach((r, i) => base.fillText(r, 450, (nodes.length ? 145 : 687) + step * i, 802))
+        base.restore()
+      } else if (scene.kind === 'text') {
+        glow(base, 800, 435, 510, blue, 0.16)
+        base.fillStyle = '#71ebbd'
+        base.fillRect(750, 300, 100, 7)
+        base.fillStyle = 'white'
+        base.textAlign = 'center'
+        base.font = '700 76px Manrope'
+        const parts =
+          scene.title.length > 30
+            ? scene.title.replace(/^(.{12,34})\s/, '$1\n').split('\n')
+            : [scene.title]
+        parts.forEach((p, i) => base.fillText(p, 800, 450 + i * 100, 1400))
+      } else if (!thumb) {
+        base.textAlign = 'left'
+        base.font = '600 36px Mono'
+        base.fillStyle = '#68efbb'
+        base.fillText(pad(index + 1), 65, 98)
+        base.fillStyle = '#64748a'
+        base.fillRect(135, 65, 2.5, 41)
+        base.font = '700 45px Manrope'
+        base.fillStyle = '#f6f7ff'
+        base.fillText(scene.title || 'Başlıksız sahne', 166, 101, nodes.length === 4 ? 860 : 1320)
+      }
+    }
+    c.save()
+    const zoom =
+      thumb || vertical ? 1 : 1 + 0.022 * (1 - Math.cos((2 * Math.PI * time) / scene.seconds))
+    c.translate(800, 450)
+    c.scale(zoom, zoom)
+    c.translate(-800, -450)
+    c.drawImage(frame, 0, 0, w, h)
+    if (!thumb)
+      edges.forEach(([a, b], i) => {
+        if (blocked && i === 1) return
+        if (scene.kind === 'backoff') {
+          const phase = time % 8,
+            attempt = [0, 1, 3, 7].find((n) => phase >= n && phase < n + 0.95)
+          if (attempt === undefined) return
+          link(c, a, b, (phase - attempt) * 2.1 - 1.1)
+        } else link(c, a, b, time + i * 0.24)
+      })
+    if (nodes.length < 2 && !thumb) {
+      const x = 800 + Math.sin(time * 1.6) * 200
+      glow(c, x, 405, 260, green, 0.07)
+    }
+    c.restore()
+    if (!thumb) {
+      badge(c, scene.kind, time, w / 2, vertical ? 275 : 739)
+      subtitle(c, scene, time, vertical)
+    }
+  }
+}

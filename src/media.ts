@@ -1,0 +1,149 @@
+import { type Scene, at, duration } from './model.ts'
+import { makeRenderer } from './render.ts'
+const buffers = new Map<Blob, Promise<AudioBuffer>>()
+export function decode(blob: Blob) {
+  if (!buffers.has(blob)) {
+    if (buffers.size >= 2) buffers.delete(buffers.keys().next().value!)
+    buffers.set(
+      blob,
+      blob.arrayBuffer().then((data) => new OfflineAudioContext(1, 1, 48000).decodeAudioData(data)),
+    )
+  }
+  return buffers.get(blob)!
+}
+export async function prepareVoice(file: Blob) {
+  if (file.size > 80e6) throw Error('Bir ses kaydı en fazla 80 MB olabilir.')
+  const b = await decode(file)
+  if (b.duration > 600) throw Error('Bir sahne en fazla 10 dakika olabilir.')
+  return { voice: file, trim: 0, gain: 1, seconds: Math.ceil(b.duration) || 1 }
+}
+function connect(ctx: BaseAudioContext, s: Scene, b: AudioBuffer, when: number, offset = 0) {
+  const src = ctx.createBufferSource(),
+    gain = ctx.createGain()
+  gain.gain.value = s.gain ?? 1
+  src.buffer = b
+  src.connect(gain)
+  gain.connect(ctx.destination)
+  const skip = (s.trim || 0) + offset
+  if (skip < b.duration && offset < s.seconds) src.start(when, skip, s.seconds - offset)
+}
+export async function playVoices(ctx: AudioContext, scenes: Scene[], from: number) {
+  let until = 0
+  const buffers = await Promise.all(
+    scenes.map((s) => {
+      until += s.seconds
+      return s.voice && until > from ? decode(s.voice) : null
+    }),
+  )
+  let start = 0
+  const epoch = ctx.currentTime
+  scenes.forEach((s, i) => {
+    if (buffers[i])
+      connect(ctx, s, buffers[i], epoch + Math.max(0, start - from), Math.max(0, from - start))
+    start += s.seconds
+  })
+  return epoch
+}
+let aac = false
+export async function encode(
+  scenes: Scene[],
+  height: number,
+  mp4: boolean,
+  signal: AbortSignal,
+  progress: (value: number) => void,
+  portrait = false,
+  file?: FileSystemFileHandle,
+) {
+  const {
+    Output,
+    BufferTarget,
+    StreamTarget,
+    Mp4OutputFormat,
+    WebMOutputFormat,
+    CanvasSource,
+    AudioBufferSource,
+    canEncodeVideo,
+    canEncodeAudio,
+  } = await import('mediabunny')
+  const canvas = document.createElement('canvas')
+  const width = portrait ? height : (height * 16) / 9
+  if (portrait) height = (height * 16) / 9
+  canvas.width = width
+  canvas.height = height
+  const fps = 30,
+    total = duration(scenes),
+    bitrate = Math.min(width, height) === 1080 ? 6500000 : 3600000
+  const codec = mp4 ? 'avc' : 'vp9'
+  if (!(await canEncodeVideo(codec, { width, height, bitrate })))
+    throw Error(
+      mp4
+        ? 'H.264 kodlayıcı kullanılamıyor. WebM seç veya güncel Chrome ile dene.'
+        : 'VP9 desteği bulunamadı. Güncel Chrome ile dene.',
+    )
+  const audio = scenes.some((s) => s.voice)
+  if (
+    audio &&
+    mp4 &&
+    !aac &&
+    !(await canEncodeAudio('aac', { numberOfChannels: 1, sampleRate: 48000, bitrate: 128000 }))
+  ) {
+    const { registerAacEncoder } = await import('@mediabunny/aac-encoder')
+    registerAacEncoder()
+    aac = true
+  }
+  signal.throwIfAborted()
+  const stream = await file?.createWritable()
+  const target = stream
+    ? new StreamTarget(new WritableStream({ write: (chunk) => stream.write(chunk) }), {
+        chunked: true,
+        chunkSize: 2 * 1024 * 1024,
+      })
+    : new BufferTarget()
+  const out = new Output({
+    format: mp4 ? new Mp4OutputFormat({ fastStart: false }) : new WebMOutputFormat(),
+    target,
+  })
+  try {
+    const video = new CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2 })
+    out.addVideoTrack(video, { frameRate: fps })
+    const sound = audio ? new AudioBufferSource({ codec: mp4 ? 'aac' : 'opus', bitrate: 128000 }) : null
+    if (sound) out.addAudioTrack(sound)
+    await document.fonts.ready
+    const render = makeRenderer(canvas)
+    await out.start()
+    let nextAudioFrame = 0
+    for (let f = 0; f < Math.round(fps * total); f++) {
+      signal.throwIfAborted()
+      const { index, offset } = at(scenes, f / fps),
+        s = scenes[index]
+      // A tenth of a second is exactly 3 frames and 4800 samples.
+      // Keep at most five seconds of mixed PCM ahead of the video.
+      if (sound && f === nextAudioFrame) {
+        const frames = Math.min(fps * 5, Math.round((s.seconds - offset) * fps))
+        const ctx = new OfflineAudioContext(1, frames * 1600, 48000)
+        if (s.voice) connect(ctx, s, await decode(s.voice), 0, offset)
+        await sound.add(await ctx.startRendering())
+        nextAudioFrame += frames
+      }
+      render(s, index, offset)
+      await video.add(f / fps, 1 / fps)
+      if (f % 15 === 0) {
+        progress(f / (fps * total))
+        await new Promise((r) => setTimeout(r, 0))
+      }
+    }
+    await out.finalize()
+    signal.throwIfAborted()
+    if (stream && file) {
+      await stream.close()
+      return file.getFile()
+    }
+    return new Blob([(target as InstanceType<typeof BufferTarget>).buffer!], {
+      type: mp4 ? 'video/mp4' : 'video/webm',
+    })
+  } catch (e) {
+    await out.cancel().catch(() => {})
+    await stream?.abort().catch(() => {})
+    throw e
+  }
+}

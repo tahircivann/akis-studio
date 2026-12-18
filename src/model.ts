@@ -1,0 +1,463 @@
+import { z } from 'zod'
+export const templates = {
+  flow: 'İstek akışı',
+  cache: 'Önbellek katmanı',
+  miss: 'Cache miss',
+  hit: 'Cache hit',
+  cluster: 'Yük dengeleme',
+  queue: 'Mesaj kuyruğu',
+  db: 'Veri erişimi',
+  api: 'API sunucusu',
+  compare: 'Karşılaştırma',
+  redis: 'Redis',
+  limit: 'İstek kotası · Normal',
+  throttled: 'İstek kotası · 429',
+  retry: 'Yeniden deneme · Normal',
+  backoff: 'Yeniden deneme · Gecikme',
+  breaker: 'Devre kesici · Kapalı',
+  open: 'Devre kesici · Açık',
+  text: 'Metin kartı',
+}
+export type Kind = keyof typeof templates
+export const kinds = Object.keys(templates) as Kind[]
+export const storySchema = z.object({
+  scenes: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(64),
+        kind: z.enum(kinds),
+        notes: z.string().max(2500),
+        seconds: z.number().int().min(1).max(600),
+      }),
+    )
+    .min(1)
+    .max(40),
+  cards: z.array(z.object({ q: z.string().min(1).max(500), a: z.string().min(1).max(1500) })).max(25),
+})
+export type Story = z.infer<typeof storySchema>
+export const cueSchema = z
+  .object({
+    from: z.number().min(0).max(600),
+    to: z.number().positive().max(600),
+    text: z.string().min(1).max(150),
+  })
+  .refine((v) => v.from < v.to)
+export type Cue = z.infer<typeof cueSchema>
+export type Scene = Story['scenes'][number] & {
+  id: string
+  voice?: Blob
+  trim?: number
+  gain?: number
+  cues?: Cue[]
+}
+export type Card = Story['cards'][number] & { level: number; due: number; misses?: number }
+export type Project = { id: string; name: string; scenes: Scene[]; cards: Card[]; updated: number }
+export const uid = () => crypto.randomUUID()
+export function makeProject(name: string, story: Story): Project {
+  return {
+    name,
+    updated: Date.now(),
+    id: uid(),
+    scenes: story.scenes.map((s) => ({ ...s, id: uid() })),
+    cards: story.cards.map((c) => ({ ...c, level: 0, due: 0 })),
+  }
+}
+export const pad = (n: number) => String(n).padStart(2, '0')
+export const clock = (sec: number) => pad(Math.floor(sec / 60)) + ':' + pad(Math.floor(sec % 60))
+export const tick = (n: number) => Math.round(n * 10) / 10
+export const precise = (n: number) =>
+  clock(n) + (Number.isInteger(n) ? '' : '.' + Math.floor((n * 10 + 1e-6) % 10))
+export const duration = (ss: Scene[]) => tick(ss.reduce((d, s) => d + s.seconds, 0))
+export function at(ss: Scene[], time: number) {
+  let start = 0
+  for (const [index, s] of ss.entries()) {
+    if (time < tick(start + s.seconds) || index === ss.length - 1)
+      return { index, offset: Math.max(0, time - start), start }
+    start = tick(start + s.seconds)
+  }
+  throw Error('En az bir sahne gerekiyor.')
+}
+export function review(card: Card, known: boolean, now = Date.now()): Card {
+  const level = known ? Math.min(card.level + 1, 6) : 0
+  return {
+    ...card,
+    level,
+    misses: (card.misses || 0) + (known ? 0 : 1),
+    due: now + [0, 1, 3, 7, 14, 30, 60][level] * 86400000,
+  }
+}
+// Scan locally, including Turkish case, punctuation and invisible separators.
+const compact = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/ı/g, 'i')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+export function risk(value: string, extra = '') {
+  const cleaned = compact(value)
+  const blocked = extra.split(/[,\n]/).map(compact).filter(Boolean)
+  if (blocked.some((w) => cleaned.includes(w)))
+    return 'Yasaklı bir ad bulundu. Özel adları genel terimlerle değiştir.'
+  if (
+    /https?:\/\/|www\.|git@|\b[\w.-]+@[\w.-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:sk-|gh[pousr]_|AKIA|eyJ)[\w-]{8,}|(?:password|token|key|secret|parola|şifre)\s*[:=]\s*\S+|Bearer\s+\S+|\/\w+\/\w+/i.test(
+      value,
+    )
+  )
+    return 'Bağlantı, adres veya erişim bilgisi olabilir. Metni genelleştir.'
+  return ''
+}
+export function checkProject(p: Project, extra: string) {
+  return risk(
+    [
+      p.name,
+      ...p.scenes.flatMap((s) => [s.title, s.notes, ...(s.cues ?? []).map((c) => c.text)]),
+      ...p.cards.flatMap((c) => [c.q, c.a]),
+    ].join('\n'),
+    extra,
+  )
+}
+type Row = [Kind, string, number, string]
+type QA = [string, string]
+function lesson(rows: Row[], qs: QA[]): Story {
+  return {
+    scenes: rows.map(([kind, title, seconds, notes]) => ({ kind, title, seconds, notes })),
+    cards: qs.map(([q, a]) => ({ q, a })),
+  }
+}
+export const lessons = {
+  'Önbellekleme Nasıl Çalışır?': lesson(
+    [
+      [
+        'flow',
+        'İsteğin yolculuğu',
+        12,
+        'Bir kullanıcı uygulamayı açtığında ne olur? İstemci, API sunucusuna bir istek gönderir. Sunucu da veriyi almak için veritabanına gider.',
+      ],
+      [
+        'cache',
+        'Önbellek katmanı',
+        18,
+        'Aynı ürün sayfasını binlerce kişi açarsa ne olur? Her defasında veritabanına gitmek yerine, sık okunan verilerin bir kopyasını Redis gibi hızlı bir bellekte tutabiliriz.',
+      ],
+      [
+        'miss',
+        'Cache miss',
+        15,
+        'İlk istekte anahtar önbellekte bulunmaz. Sunucu veriyi veritabanından okur, belirli bir süre için önbelleğe yazar ve yanıtı kullanıcıya gönderir.',
+      ],
+      [
+        'hit',
+        'Cache hit',
+        12,
+        'Aynı istek tekrar geldiğinde veri hâlâ geçerliyse sunucu yanıtı doğrudan önbellekten döner. Veritabanına gitmeye gerek kalmaz.',
+      ],
+      [
+        'compare',
+        'Performans ve tutarlılık',
+        18,
+        'Okumalar hızlanır ama eski veri gösterme riski doğar. Fiyat güncellendiğinde ilgili anahtarı silmek ve bir geçerlilik süresi belirlemek bu riski azaltır. Sizce hangi veriler hiç önbelleğe alınmamalı?',
+      ],
+    ],
+    [
+      [
+        'Cache-aside nasıl çalışır?',
+        'Uygulama önce önbelleğe bakar. Veri yoksa kaynaktan alır, önbelleğe yazar ve yanıt verir.',
+      ],
+      [
+        'TTL neyi sınırlar?',
+        'Kaydın yeniden yüklenmeden saklanacağı süreyi. Kısa TTL daha güncel veri, daha fazla kaynak yükü demektir.',
+      ],
+      [
+        'Cache stampede nasıl önlenir?',
+        'Aynı anahtar için istekleri birleştir, TTL sürelerine rastgele sapma ekle veya arka planda yenile.',
+      ],
+      [
+        'Redis erişilemezse ne olur?',
+        'Kısa zaman aşımı, devre kesici ve istek sınırıyla kaynağı koru. Kritik olmayan işlemlerde eski veri sunmayı değerlendir.',
+      ],
+      [
+        'Önbelleğin başarısını nasıl ölçersin?',
+        'Hit oranı, p95 gecikme, kaynak yükü ve tutarsız veri oranını birlikte izle.',
+      ],
+    ],
+  ),
+  'Yük Dengeleme': lesson(
+    [
+      [
+        'api',
+        'Tek sunucunun sınırı',
+        12,
+        'Ani trafik artışında istekler sıraya girer. CPU, bellek ve yanıt sürelerini birlikte inceleyelim.',
+      ],
+      [
+        'cluster',
+        'Yatay ölçekleme',
+        15,
+        'Yük dengeleyici gelen istekleri sağlıklı sunuculara dağıtır. Round robin sırayla, least connections ise aktif bağlantı sayısına göre seçim yapar.',
+      ],
+      [
+        'db',
+        'Yeni darboğaz',
+        12,
+        'Sunucu sayısı artsa da veri kaynağı aynı kalabilir. Bağlantı havuzlarının toplam kapasitesini kontrol edelim.',
+      ],
+    ],
+    [
+      [
+        'Sağlıksız bir sunucu nasıl çıkarılır?',
+        'Hazır olma kontrolleri ile yeni trafiği kes, devam eden bağlantıları kontrollü kapat.',
+      ],
+      [
+        'Oturumu nerede tutarsın?',
+        'Paylaşılan bir depoda veya gereksinime uygun imzalı bir belirteçte. Yapışkan oturumun hata anındaki maliyetini değerlendir.',
+      ],
+    ],
+  ),
+  'Asenkron Mesajlaşma': lesson(
+    [
+      [
+        'flow',
+        'Uzun süren işlemler',
+        10,
+        'Bir sipariş onayında e-posta sağlayıcısını beklemek yanıt süresini uzatır.',
+      ],
+      [
+        'queue',
+        'Mesaj kuyruğu',
+        14,
+        'Bildirim işini kuyruğa ekleyelim. Tüketici kendi hızında çalışabilir. Mesajın kalıcı olarak teslim edildiğini doğrulamak gerekir.',
+      ],
+      [
+        'db',
+        'Tekrarlanan teslimat',
+        14,
+        'Tüketici işlemi kaydettikten sonra onay göndermeden çökerse mesaj yeniden gelebilir. Benzersiz işlem kimliğini aynı veritabanı işlemi içinde kaydedelim.',
+      ],
+    ],
+    [
+      [
+        'Kuyruk neden büyür?',
+        'Giriş hızı tüketim hızını aşıyor olabilir. En eski işin yaşını ve hataları kontrol et.',
+      ],
+      [
+        'Başarısız mesajı nasıl yönetirsin?',
+        'Sınırlı ve gecikmeli yeniden deneme, ardından ayrı bir hata kuyruğu kullan.',
+      ],
+    ],
+  ),
+  'API ve Idempotency': lesson(
+    [
+      [
+        'flow',
+        'Aynı istek iki kez gelirse',
+        12,
+        'Bir sipariş oluşuyor ama yanıt ağda kayboluyor. İstemci tekrar gönderdiğinde iki sipariş oluşmasını nasıl önleriz?',
+      ],
+      [
+        'api',
+        'İşlem anahtarı',
+        14,
+        'Her yeni işlem için farklı bir anahtar üretelim. Tekrar denemelerde aynı anahtar ve gövde kullanılmalı.',
+      ],
+      [
+        'db',
+        'Eşzamanlı istekler',
+        18,
+        'Kullanıcı ve işlem anahtarını birlikte benzersiz yapalım. Siparişi ve sonucu aynı transaction içinde saklayalım. Harici işlemler için ayrıca güvenli teslimat tasarlamak gerekir.',
+      ],
+    ],
+    [
+      [
+        'Aynı anahtarla farklı veri gelirse?',
+        'İlk istek gövdesinin özetini sakla ve uyuşmazlığı reddet.',
+      ],
+      [
+        'Önce okuyup sonra yazmak yeterli mi?',
+        'İki istek aynı anda boş sonuç alabilir. Atomik yazma ve benzersizlik kısıtı kullan.',
+      ],
+    ],
+  ),
+  'Dayanıklı API tasarımı': lesson(
+    [
+      [
+        'limit',
+        'İstek kotası',
+        10,
+        'Bir istemciye her dakika belirli bir istek hakkı ayırıyoruz. Hakkı olan istemcinin isteği uygulamaya geçiyor.',
+      ],
+      [
+        'throttled',
+        'Kota aşılırsa',
+        12,
+        'Kota bitince istek sunucuya ulaşmadan 429 döner. Retry-After başlığı bir sonraki deneme zamanını bildirebilir.',
+      ],
+      [
+        'retry',
+        'İlk denemede başarı',
+        10,
+        'İstek başarılı olduğunda yeniden denemeye gerek yok. Hangi hataların geçici olduğunu önceden tanımlayalım.',
+      ],
+      [
+        'backoff',
+        'Artan bekleme süresi',
+        18,
+        'Geçici bir hata sonrasında bir, iki ve dört saniye bekliyoruz. Üretimde rastgele sapma ekleyerek eşzamanlı tekrarları azaltırız. Güvenli işlemlerde bile deneme sayısını sınırlamalıyız.',
+      ],
+      [
+        'breaker',
+        'Devre kapalı',
+        10,
+        'Sağlıklı bir hizmette devre kapalıdır. Çağrı geçer, devre kesici son hata oranını izler.',
+      ],
+      [
+        'open',
+        'Devre açık',
+        14,
+        'Hata eşiği aşılınca devre açılır. Çağrılar hizmete iletilmeden reddedilir. Bekleme süresinden sonra yarı açık durumda sınırlı sayıda deneme yapılır.',
+      ],
+    ],
+    [
+      [
+        '429 yanıtında istemci nasıl davranmalı?',
+        'Retry-After değerine uy. Tekrarların güvenli ve sınırlı olmasını sağla.',
+      ],
+      ['Neden jitter kullanılır?', 'Birden çok istemcinin aynı anda yeniden denemesini azaltır.'],
+      [
+        'Yarı açık durum ne işe yarar?',
+        'Sınırlı sayıda çağrıyla bağımlılığın toparlanıp toparlanmadığını sınar.',
+      ],
+    ],
+  ),
+}
+export const demoName = Object.keys(lessons)[0] as keyof typeof lessons
+export function draft(name: string, note: string): Story {
+  const lines = note
+    .trim()
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 40)
+  const source = lines.length ? lines : [name]
+  return lesson(
+    source.map((line, i) => {
+      const [head, ...rest] = line.split('|')
+      const title =
+        (rest.length ? head : i === 0 ? name : 'Adım ' + (i + 1)).trim().slice(0, 64) || name
+      const body = rest.length ? rest.join('|').trim() : line
+      const normalized = line.replace(/İ/g, 'i')
+      const kind: Kind = /429|kota dolu/i.test(normalized)
+        ? 'throttled'
+        : /rate limit|istek kotası/i.test(normalized)
+          ? 'limit'
+          : /backoff|503/i.test(normalized)
+            ? 'backoff'
+            : /retry|yeniden dene/i.test(normalized)
+              ? 'retry'
+              : /açık devre/i.test(normalized)
+                ? 'open'
+                : /circuit breaker|devre kesici/i.test(normalized)
+                  ? 'breaker'
+                  : /redis|cache|önbellek/i.test(normalized)
+                    ? 'cache'
+                    : /queue|kuyruk|mesaj/i.test(normalized)
+                      ? 'queue'
+                      : /load balanc|dağıt|denge/i.test(normalized)
+                        ? 'cluster'
+                        : /database|veritabanı|sql/i.test(normalized)
+                          ? 'db'
+                          : /api|http|istek/i.test(normalized)
+                            ? 'flow'
+                            : 'text'
+      return [kind, title, Math.min(600, Math.max(8, Math.ceil(body.split(/\s+/).length / 2))), body]
+    }),
+    source
+      .slice(0, 10)
+      .map((line, i) => [
+        name + ' • ' + (i + 1) + '. adımı nasıl açıklarsın? Kararının maliyeti ve alternatifi ne?',
+        line.slice(0, 1500),
+      ]),
+  )
+}
+
+export function splitScene(scenes: Scene[], index: number, offset: number) {
+  const scene = scenes[index],
+    left = tick(offset)
+  if (left < 0.1 || left >= scene.seconds) return scenes
+  const right = {
+    ...scene,
+    id: uid(),
+    seconds: tick(scene.seconds - left),
+    cues: clipCues(scene.cues, left, tick(scene.seconds - left)),
+    trim: scene.voice ? Math.min(600, (scene.trim || 0) + left) : 0,
+  }
+  return [
+    ...scenes.slice(0, index),
+    { ...scene, seconds: left, cues: clipCues(scene.cues, 0, left) },
+    right,
+    ...scenes.slice(index + 1),
+  ]
+}
+export function chapters(p: Project) {
+  let t = 0
+  return (
+    p.name +
+    '\n\n' +
+    p.scenes
+      .map((s) => {
+        const start = t
+        t = tick(t + s.seconds)
+        return clock(start) + ' ' + s.title
+      })
+      .join('\n')
+  )
+}
+
+export function clipCues(cues: Cue[] | undefined, shift: number, length: number) {
+  return cues
+    ?.map((c) => ({
+      ...c,
+      from: Math.max(0, Math.round((c.from - shift) * 1000) / 1000),
+      to: Math.min(length, Math.round((c.to - shift) * 1000) / 1000),
+    }))
+    .filter((c) => c.to > c.from)
+}
+export function timecode(n: number, vtt = false) {
+  const ms = Math.round(n * 1000)
+  return (
+    pad(Math.floor(ms / 3600000)) +
+    ':' +
+    clock((ms / 1000) % 3600) +
+    (vtt ? '.' : ',') +
+    String(ms % 1000).padStart(3, '0')
+  )
+}
+export function subtitles(scenes: Scene[], vtt: boolean) {
+  let start = 0,
+    idx = 0
+  const rows: string[] = []
+  for (const s of scenes) {
+    for (const cue of s.cues ?? []) {
+      const text = cue.text
+        .replace(/\s+/g, ' ')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+      rows.push(
+        (vtt ? '' : ++idx + '\n') +
+          timecode(start + cue.from, vtt) +
+          ' --> ' +
+          timecode(start + cue.to, vtt) +
+          '\n' +
+          text,
+      )
+    }
+    start = tick(start + s.seconds)
+  }
+  return (vtt ? 'WEBVTT\n\n' : '') + rows.join('\n\n') + '\n'
+}
+export function dueCards(projects: Project[], now = Date.now()) {
+  return projects
+    .flatMap((p) => p.cards.map((card, index) => ({ id: p.id, index, card })))
+    .filter((r) => r.card.due <= now)
+    .sort((a, b) => a.card.due - b.card.due)
+}

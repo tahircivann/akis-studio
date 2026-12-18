@@ -1,0 +1,962 @@
+import { Undo2, Redo2, Captions } from 'lucide-react'
+import { Wave } from './wave'
+import { EditHistory } from './history'
+import { clipCues, tick, precise } from './model'
+import { CaptionPanel } from './captions'
+import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
+import {
+  ArrowUpFromLine,
+  Plus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CloudCheck,
+  Copy,
+  Maximize,
+  Minimize,
+  Mic,
+  Minus,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Square,
+  Trash2,
+  Upload,
+  Volume2,
+  VolumeX,
+  Box,
+  Film,
+  Expand,
+  GripVertical,
+  AudioLines,
+  Scissors,
+  TriangleAlert,
+  Download,
+} from 'lucide-react'
+import {
+  type Project,
+  type Scene,
+  type Kind,
+  pad,
+  clock,
+  templates,
+  at,
+  duration,
+  uid,
+  checkProject,
+  splitScene,
+} from './model'
+import { prepareVoice, playVoices, decode } from './media'
+import { download } from './storage'
+import { type Settings } from './sections'
+import { Art, Select, Dialog, EditableName, Confirm } from './ui'
+type Props = {
+  vertical: boolean
+  setVertical: (next: boolean) => void
+  p: Project
+  change: (p: Project) => void
+  create: () => void
+  publish: () => void
+  settings: Settings
+  saved: string
+  lock: (v: boolean) => void
+}
+export function Editor({
+  vertical,
+  setVertical,
+  p,
+  change: saveProject,
+  create,
+  publish,
+  settings,
+  saved,
+  lock,
+}: Props) {
+  const ss = p.scenes,
+    total = duration(ss)
+  const [pos, seek] = useState(0),
+    [playing, play] = useState(false),
+    [mute, muteAudio] = useState(false),
+    [full, expand] = useState(false)
+  const { index, offset, start } = at(ss, pos),
+    s = ss[index]
+  const [paused, pauseRecording] = useState(false)
+  const [rec, recording] = useState<number | null>(null),
+    [busy, wait] = useState(false),
+    [err, fail] = useState(''),
+    [dialog, show] = useState('')
+  const input = useRef<HTMLInputElement>(null),
+    player = useRef<HTMLDivElement>(null),
+    track = useRef<HTMLDivElement>(null)
+  const context = useRef<AudioContext | null>(null),
+    recorder = useRef<MediaRecorder | null>(null),
+    timer = useRef(0),
+    drag = useRef(-1)
+  const locked = rec !== null || busy
+  const disabled = playing || locked
+  const warn = useMemo(() => checkProject(p, settings.extra), [p, settings.extra])
+  useEffect(() => {
+    lock(locked)
+    return () => lock(false)
+  }, [locked, lock])
+  useEffect(() => {
+    const fullscreen = () => expand(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', fullscreen)
+    return () => {
+      document.removeEventListener('fullscreenchange', fullscreen)
+      clearInterval(timer.current)
+      recorder.current?.stream.getTracks().forEach((t) => t.stop())
+      context.current?.close()
+    }
+  }, [])
+  useEffect(() => {
+    const el = track.current?.children[index] as HTMLElement | undefined
+    if (
+      el &&
+      track.current &&
+      (el.offsetLeft < track.current.scrollLeft ||
+        el.offsetLeft + el.offsetWidth > track.current.scrollLeft + track.current.clientWidth)
+    )
+      track.current.scrollTo({ left: el.offsetLeft, behavior: 'smooth' })
+  }, [index])
+  function stop() {
+    const ctx = context.current
+    context.current = null
+    if (ctx) void ctx.close()
+    play(false)
+  }
+  function jump(t: number) {
+    if (locked) return
+    stop()
+    seek(Math.max(0, Math.min(t, total)))
+  }
+  const history = useRef(new EditHistory()).current
+  function change(next: Project, group = '') {
+    history.push({ project: p, pos }, group)
+    saveProject(next)
+  }
+  function undo(redo = false) {
+    if (disabled) return
+    const next = history.step({ project: p, pos }, redo)
+    if (next) {
+      seek(next.pos)
+      saveProject(next.project)
+    }
+  }
+  const sceneStart = (i: number) => duration(ss.slice(0, i))
+  function update(scenes: Scene[], selected = index) {
+    const point = duration(scenes.slice(0, selected))
+    seek(point)
+    change({ ...p, scenes })
+  }
+  function patch(changes: Partial<Scene>) {
+    if ('voice' in changes) changes.cues = []
+    else if (('seconds' in changes || 'trim' in changes) && s.cues)
+      changes.cues = clipCues(
+        s.cues,
+        (changes.trim ?? s.trim ?? 0) - (s.trim ?? 0),
+        changes.seconds ?? s.seconds,
+      )
+    const scenes = ss.map((scene, i) => (i === index ? { ...scene, ...changes } : scene))
+    change(
+      { ...p, scenes },
+      changes.title !== undefined ? s.id + 'title' : changes.notes !== undefined ? s.id + 'notes' : '',
+    )
+    if (changes.seconds !== undefined) seek(start)
+  }
+  function move(from: number, to: number) {
+    if (from < 0 || from >= ss.length || to < 0 || to >= ss.length || to === from || disabled) return
+    const scenes = ss.slice()
+    scenes.splice(to, 0, ...scenes.splice(from, 1))
+    update(scenes, to)
+  }
+  function insert(copy: boolean) {
+    if (ss.length >= 40) return
+    const scenes = ss.slice()
+    scenes.splice(
+      index + 1,
+      0,
+      copy
+        ? { ...s, id: uid() }
+        : { id: uid(), title: 'Yeni sahne', kind: 'flow', seconds: 10, notes: '' },
+    )
+    update(scenes, index + 1)
+  }
+  async function toggle(silent = mute, from = pos) {
+    if (playing && silent === mute) {
+      stop()
+      return
+    }
+    if (playing) stop()
+    if (locked) return
+    fail('')
+    if (from >= total) from = 0
+    seek(from)
+    play(true)
+    if (!window.AudioContext) {
+      play(false)
+      fail('Bu tarayıcı Web Audio desteklemiyor.')
+      return
+    }
+    const ctx = (context.current = new AudioContext())
+    try {
+      await ctx.resume()
+      const epoch = silent ? ctx.currentTime : await playVoices(ctx, ss, from)
+      const tick = () => {
+        if (context.current !== ctx) return
+        const t = from + ctx.currentTime - epoch
+        seek(Math.min(total, t))
+        if (t >= total) stop()
+        else requestAnimationFrame(tick)
+      }
+      tick()
+    } catch {
+      if (context.current === ctx) {
+        stop()
+        fail('Ses oynatılamadı. Kayıtları kontrol et.')
+      }
+    }
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        ['z', 'y'].includes(e.key.toLowerCase()) &&
+        !document.querySelector('dialog[open]') &&
+        !(e.target as HTMLElement)?.closest('input,textarea,select')
+      ) {
+        e.preventDefault()
+        undo(e.shiftKey || e.key.toLowerCase() === 'y')
+        return
+      }
+      if (
+        dialog ||
+        document.querySelector('dialog[open]') ||
+        locked ||
+        (e.target as HTMLElement)?.closest('button,input,textarea,select')
+      )
+        return
+      if (e.code === 'Space') {
+        e.preventDefault()
+        toggle()
+      }
+      if (e.code === 'ArrowRight') jump(pos + 1)
+      if (e.code === 'ArrowLeft') jump(pos - 1)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  async function attach(file: Blob) {
+    wait(true)
+    fail('')
+    try {
+      patch(await prepareVoice(file))
+    } catch (e) {
+      fail(
+        e instanceof DOMException
+          ? 'Ses dosyası okunamadı. MP3, WAV veya WebM dene.'
+          : (e as Error).message,
+      )
+    } finally {
+      wait(false)
+    }
+  }
+  function pause() {
+    const r = recorder.current
+    if (r?.state === 'recording') {
+      r.pause()
+      pauseRecording(true)
+    } else if (r?.state === 'paused') {
+      r.resume()
+      pauseRecording(false)
+    }
+  }
+  async function record() {
+    fail('')
+    wait(true)
+    let stream: MediaStream | undefined
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const r = new MediaRecorder(stream)
+      recorder.current = r
+      const chunks: Blob[] = []
+      r.ondataavailable = (e) => {
+        if (e.data.size) chunks.push(e.data)
+      }
+      r.onstop = () => {
+        clearInterval(timer.current)
+        recording(null)
+        r.stream.getTracks().forEach((t) => t.stop())
+        recorder.current = null
+        if (chunks.length) attach(new Blob(chunks, { type: r.mimeType }))
+        else fail('Ses kaydı alınamadı.')
+      }
+      r.start(500)
+      seek(start)
+      recording(0)
+      pauseRecording(false)
+      let prev = performance.now(),
+        elapsed = 0
+      timer.current = window.setInterval(() => {
+        const now = performance.now()
+        if (r.state === 'recording') elapsed += (now - prev) / 1000
+        prev = now
+        recording(elapsed)
+        if (elapsed >= 599 && r.state === 'recording') r.stop()
+      }, 80)
+    } catch {
+      stream?.getTracks().forEach((t) => t.stop())
+      fail('Mikrofon açılamadı. Site iznini ve HTTPS veya localhost bağlantısını kontrol et.')
+    } finally {
+      wait(false)
+    }
+  }
+  const close = () => show('')
+  const remove = () => {
+    update(
+      ss.filter((_, i) => i !== index),
+      Math.min(index, ss.length - 2),
+    )
+  }
+  const recordControls = (
+    <div className="recControls">
+      <button className="icon" title={paused ? 'Kayda devam et' : 'Kaydı duraklat'} onClick={pause}>
+        {paused ? <Play /> : <Pause />}
+      </button>
+      <button className="record stop" onClick={() => recorder.current?.stop()}>
+        <Square fill="currentColor" />
+        Kaydı durdur · {clock(rec ?? 0)}
+      </button>
+      {dialog !== 'read' && (
+        <button className="icon" title="Okuma ekranı" onClick={() => show('read')}>
+          <Expand />
+        </button>
+      )}
+    </div>
+  )
+  const notes = (
+    <textarea
+      id={dialog === 'notes' ? 'genisNot' : 'notlar'}
+      aria-label="Konuşma notları"
+      maxLength={2500}
+      placeholder="Sadece senin göreceğin konuşma notlarını yaz…"
+      value={s.notes}
+      onChange={(e) => patch({ notes: e.target.value })}
+    />
+  )
+  const upload = (
+    <button className="upload" title="Ses dosyası yükle" onClick={() => input.current?.click()}>
+      <Upload />
+      <span>Ses yükle</span>
+    </button>
+  )
+  const recordButton = (
+    <button className="record" onClick={() => (s.voice ? show('replace') : record())}>
+      <Mic />
+      Ses kaydet
+    </button>
+  )
+  return (
+    <>
+      <div className="pageHead">
+        <div className="project">
+          <EditableName disabled={locked} name={p.name} change={(name) => change({ ...p, name })} />
+          <span
+            className={'saved ' + (warn || saved === 'Kaydedilemedi' ? 'error' : '')}
+            title={warn || saved}
+          >
+            {warn ? <TriangleAlert /> : <CloudCheck />}
+            {warn ? 'Gizlilik uyarısı' : saved}
+          </span>
+        </div>
+        <button
+          disabled={locked}
+          onClick={() => {
+            stop()
+            create()
+          }}
+        >
+          <Plus />
+          Yeni proje
+        </button>
+        <button
+          disabled={locked}
+          className="primary"
+          onClick={() => {
+            stop()
+            publish()
+          }}
+        >
+          <ArrowUpFromLine />
+          Dışa aktar
+        </button>
+      </div>
+      {warn && (
+        <p className="warn" role="alert">
+          {warn}
+        </p>
+      )}
+      {err && (
+        <p className="warn" role="alert">
+          {err}
+          <button className="icon" onClick={() => fail('')}>
+            ×
+          </button>
+        </p>
+      )}
+      <div className="workspace">
+        <section className="panel preview" ref={player}>
+          <div className={'screen' + (vertical ? ' portrait' : '')} onClick={() => toggle()}>
+            <Art key={String(vertical)} vertical={vertical} scene={s} index={index} t={rec ?? offset} />
+            {rec !== null && (
+              <span className="recording">
+                {paused ? <Pause /> : <i />}
+                {clock(rec)}
+              </span>
+            )}
+          </div>
+          <div className="controls">
+            <input
+              aria-label="Oynatma konumu"
+              className="seek"
+              type="range"
+              min="0"
+              max={total}
+              step=".01"
+              disabled={locked}
+              value={rec !== null ? start + Math.min(s.seconds, rec) : pos}
+              style={
+                {
+                  '--progress':
+                    ((rec !== null ? start + Math.min(s.seconds, rec) : pos) / total) * 100 + '%',
+                } as CSSProperties
+              }
+              onChange={(e) => jump(+e.target.value)}
+            />
+            <div className="time">
+              <b>{clock(rec !== null ? start + rec : pos)}</b>
+              <span>/</span>
+              {precise(total)}
+            </div>
+            <div className="transport">
+              <button
+                className="icon"
+                title="Önceki sahne"
+                disabled={locked}
+                onClick={() => jump(sceneStart(offset > 1 ? index : Math.max(0, index - 1)))}
+              >
+                <SkipBack />
+              </button>
+              <button
+                className="play"
+                title={playing ? 'Duraklat' : 'Oynat'}
+                disabled={locked}
+                onClick={() => toggle()}
+              >
+                {playing ? <Pause /> : <Play />}
+              </button>
+              <button
+                className="icon"
+                title="Sonraki sahne"
+                disabled={locked}
+                onClick={() => jump(sceneStart(Math.min(index + 1, ss.length)))}
+              >
+                <SkipForward />
+              </button>
+            </div>
+            <div className="view">
+              <button
+                className="icon"
+                title={mute ? 'Sesi aç' : 'Sesi kapat'}
+                onClick={() => {
+                  if (playing) toggle(!mute)
+                  muteAudio(!mute)
+                }}
+              >
+                {mute ? <VolumeX /> : <Volume2 />}
+              </button>
+              <button
+                className="aspect"
+                disabled={locked}
+                title={vertical ? 'Yatay önizleme' : 'Shorts önizlemesi'}
+                onClick={() => setVertical(!vertical)}
+              >
+                {vertical ? '9:16' : '16:9'}
+              </button>
+              <button
+                className="icon"
+                title="Tam ekran"
+                disabled={locked}
+                onClick={() =>
+                  full
+                    ? document.exitFullscreen()
+                    : player.current?.requestFullscreen().catch(() => fail('Tam ekran desteklenmiyor.'))
+                }
+              >
+                {full ? <Minimize /> : <Maximize />}
+              </button>
+            </div>
+          </div>
+        </section>
+        <section className="panel inspector">
+          <header>
+            <h2>
+              <SlidersHorizontal />
+              Sahne ayarları
+            </h2>
+            <span className="num">
+              {pad(index + 1)} <em>/ {pad(ss.length)}</em>
+            </span>
+          </header>
+          <fieldset disabled={disabled}>
+            <label>
+              Sahne başlığı
+              <input
+                value={s.title}
+                maxLength={64}
+                placeholder="Sahne başlığı"
+                onChange={(e) => patch({ title: e.target.value })}
+                onBlur={() => {
+                  if (!s.title.trim()) patch({ title: 'Başlıksız sahne' })
+                }}
+              />
+            </label>
+            <div className="tools">
+              <label>
+                Animasyon
+                <Select
+                  label="Animasyon"
+                  icon={<Box />}
+                  options={templates}
+                  value={s.kind}
+                  onChange={(kind) => patch({ kind: kind as Kind })}
+                />
+              </label>
+              <label>
+                Süre (sn)
+                <span className="stepper">
+                  <button
+                    className="icon"
+                    title="Süreyi azalt"
+                    disabled={s.seconds <= 0.1}
+                    onClick={() => patch({ seconds: Math.max(0.1, tick(s.seconds - 1)) })}
+                  >
+                    <Minus />
+                  </button>
+                  <input
+                    key={s.id + s.seconds}
+                    type="number"
+                    min={0.1}
+                    max={600}
+                    step="0.1"
+                    defaultValue={s.seconds}
+                    aria-label="Süre (sn)"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur()
+                    }}
+                    onBlur={(e) => {
+                      const val = Math.min(
+                        600,
+                        Math.max(0.1, tick(Number(e.target.value) || s.seconds)),
+                      )
+                      e.target.value = String(val)
+                      if (val !== s.seconds) patch({ seconds: val })
+                    }}
+                  />
+                  <button
+                    className="icon"
+                    title="Süreyi artır"
+                    disabled={s.seconds >= 600}
+                    onClick={() => patch({ seconds: Math.min(600, tick(s.seconds + 1)) })}
+                  >
+                    <Plus />
+                  </button>
+                </span>
+              </label>
+            </div>
+            <div className="notes">
+              <div className="row">
+                <label htmlFor="notlar">Konuşma notları</label>
+                <button className="icon" title="Notları büyüt" onClick={() => show('notes')}>
+                  <Expand />
+                </button>
+              </div>
+              {notes}
+            </div>
+          </fieldset>
+          <div className="voice">
+            <input
+              type="file"
+              ref={input}
+              hidden
+              accept="audio/*,.webm,.m4a"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) attach(f)
+              }}
+            />
+            <div className="row">
+              <label>Seslendirme</label>
+              {s.voice && <small>Ses eklendi</small>}
+            </div>
+            {rec !== null ? (
+              recordControls
+            ) : busy ? (
+              <p>Ses hazırlanıyor…</p>
+            ) : (
+              <fieldset disabled={playing}>
+                {s.voice ? (
+                  <>
+                    <button className="audio" onClick={() => show('trim')}>
+                      <AudioLines />
+                      Kaydı düzenle
+                    </button>
+                    <button className="icon" title="Kaydı sil" onClick={() => show('removeVoice')}>
+                      <Trash2 />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {recordButton}
+                    {upload}
+                  </>
+                )}
+              </fieldset>
+            )}
+          </div>
+        </section>
+      </div>
+      <section className="panel timeline">
+        <header>
+          <h2>
+            <Film />
+            Zaman çizelgesi
+          </h2>
+          <small>{ss.length} sahne</small>
+          <span className="grow" />
+          <div className="actions">
+            <button
+              className="icon"
+              title="Geri al"
+              disabled={disabled || !history.past.length}
+              onClick={() => undo()}
+            >
+              <Undo2 />
+            </button>
+            <button
+              className="icon"
+              title="Yinele"
+              disabled={disabled || !history.future.length}
+              onClick={() => undo(true)}
+            >
+              <Redo2 />
+            </button>
+            <i />
+            <button
+              className="add captionsBtn"
+              title="Altyazılar"
+              disabled={disabled}
+              onClick={() => show('captions')}
+            >
+              <Captions />
+              <span>Altyazılar</span>
+            </button>
+            <i />
+            <button
+              className="icon move"
+              title="Sola taşı"
+              disabled={disabled || index === 0}
+              onClick={() => move(index, index - 1)}
+            >
+              <ChevronLeft />
+            </button>
+            <button
+              className="icon move"
+              title="Sağa taşı"
+              disabled={disabled || index === ss.length - 1}
+              onClick={() => move(index, index + 1)}
+            >
+              <ChevronRight />
+            </button>
+            <button
+              className="icon"
+              title="Oynatma konumundan böl (0,1 sn)"
+              disabled={disabled || ss.length >= 40 || tick(offset) < 0.1 || tick(offset) >= s.seconds}
+              onClick={() => update(splitScene(ss, index, offset), index + 1)}
+            >
+              <Scissors />
+            </button>
+            <button
+              className="icon"
+              title="Sahneyi çoğalt"
+              disabled={disabled || ss.length >= 40}
+              onClick={() => insert(true)}
+            >
+              <Copy />
+            </button>
+            <button
+              className="icon"
+              title="Sahneyi sil"
+              disabled={disabled || ss.length <= 1}
+              onClick={() => show('delete')}
+            >
+              <Trash2 />
+            </button>
+            <i />
+            <button
+              className="add"
+              disabled={disabled || ss.length >= 40}
+              onClick={() => insert(false)}
+            >
+              <Plus />
+              Sahne ekle
+            </button>
+          </div>
+        </header>
+        <div ref={track} className="track">
+          {ss.map((item, i) => (
+            <button
+              key={item.id}
+              className={'clip ' + (index === i ? 'current' : '')}
+              aria-pressed={i === index}
+              disabled={locked}
+              draggable={!disabled}
+              onDragStart={(e) => {
+                drag.current = i
+                e.dataTransfer.setData('text/plain', String(i))
+              }}
+              onDragEnd={() => (drag.current = -1)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                move(drag.current, i)
+              }}
+              onClick={() => jump(sceneStart(i))}
+            >
+              <div className="thumb">
+                <Art scene={item} index={i} thumb />
+                <span className="badge">{pad(i + 1)}</span>
+                <span className="duration">
+                  {item.voice && <Mic />}
+                  {precise(item.seconds)}
+                </span>
+              </div>
+              <div className="clipTitle">
+                <GripVertical />
+                <span>{item.title}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+      {dialog === 'captions' && (
+        <CaptionPanel
+          scene={s}
+          extra={settings.extra}
+          start={start}
+          close={close}
+          apply={(cues) => patch({ cues })}
+        />
+      )}
+      {dialog === 'delete' && (
+        <Confirm
+          title="Sahneyi sil"
+          text="Seçili sahne ve ona ait ses kaydı silinecek."
+          action={remove}
+          close={close}
+        />
+      )}
+      {dialog === 'removeVoice' && (
+        <Confirm
+          title="Kaydı sil"
+          text="Seçili sahnenin ses kaydı silinecek."
+          action={() => patch({ voice: undefined, trim: 0, gain: 1 })}
+          close={close}
+        />
+      )}
+      {dialog === 'read' && (
+        <Dialog title={s.title} close={close} wide>
+          <div className="reading">{s.notes || 'Bu sahnede konuşma notu yok.'}</div>
+          {rec !== null ? (
+            recordControls
+          ) : (
+            <footer>
+              <button className="primary" onClick={close}>
+                Bitti
+              </button>
+            </footer>
+          )}
+        </Dialog>
+      )}
+      {dialog === 'notes' && (
+        <Dialog title="Konuşma notları" close={close} wide>
+          {notes}
+          <footer>
+            <button className="primary" onClick={close}>
+              <Check />
+              Bitti
+            </button>
+          </footer>
+        </Dialog>
+      )}
+      {dialog === 'replace' && (
+        <Confirm
+          title="Yeniden kaydet"
+          text="Yeni kayıt tamamlanınca önceki ses değişecek."
+          action={record}
+          close={close}
+          yes="Kayda başla"
+        />
+      )}
+      {dialog === 'trim' && s.voice && (
+        <Dialog title="Ses kaydını düzenle" close={close}>
+          <Voice scene={s} apply={patch} close={close} />
+          <div className="pair">
+            {recordButton}
+            <button
+              onClick={() => {
+                close()
+                input.current?.click()
+              }}
+            >
+              <Upload />
+              Sesi değiştir
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}
+function Voice({
+  scene,
+  apply,
+  close,
+}: {
+  scene: Scene
+  apply: (v: Partial<Scene>) => void
+  close: () => void
+}) {
+  const [length, setLength] = useState(0),
+    [trim, cut] = useState(scene.trim || 0),
+    [gain, volume] = useState(scene.gain ?? 1),
+    [seconds, set] = useState(scene.seconds)
+  const [playing, play] = useState(false)
+  const ctx = useRef<AudioContext | null>(null)
+  function stop() {
+    ctx.current?.close()
+    ctx.current = null
+    play(false)
+  }
+  useEffect(() => {
+    decode(scene.voice!)
+      .then((b) => setLength(b.duration))
+      .catch(() => setLength(-1))
+    return stop
+  }, [scene.voice])
+  async function listen() {
+    if (playing) return stop()
+    const c = (ctx.current = new AudioContext())
+    play(true)
+    await playVoices(c, [{ ...scene, trim, gain, seconds }], 0)
+    setTimeout(() => {
+      if (ctx.current === c) stop()
+    }, seconds * 1000)
+  }
+  return (
+    <>
+      <h3>
+        <Scissors />
+        {length < 0 ? 'Ses okunamadı. Kaydı değiştir.' : 'Orijinal süre · ' + length.toFixed(1) + ' sn'}
+        <button
+          className="icon"
+          title="Orijinali indir"
+          onClick={() =>
+            download(scene.voice!, 'ses.' + (scene.voice!.type.split('/')[1]?.split(';')[0] || 'webm'))
+          }
+        >
+          <Download />
+        </button>
+      </h3>
+      {length > 0 && (
+        <Wave
+          blob={scene.voice!}
+          trim={trim}
+          seconds={seconds}
+          playing={playing}
+          select={(from, to) => {
+            stop()
+            cut(from)
+            set(tick(to - from))
+          }}
+        />
+      )}
+      <div className="pair">
+        <label>
+          Baştan kes (sn)
+          <input
+            type="number"
+            step=".1"
+            value={trim}
+            min="0"
+            max={length}
+            onChange={(e) => {
+              stop()
+              cut(tick(+e.target.value))
+            }}
+          />
+        </label>
+        <label>
+          Sahne süresi (sn)
+          <input
+            type="number"
+            step="0.1"
+            min={0.1}
+            max={600}
+            value={seconds}
+            onChange={(e) => {
+              stop()
+              set(tick(+e.target.value))
+            }}
+          />
+        </label>
+      </div>
+      <label>
+        Ses düzeyi · %{Math.round(gain * 100)}
+        <input
+          type="range"
+          min="0"
+          max="2"
+          step=".05"
+          value={gain}
+          onChange={(e) => {
+            stop()
+            volume(+e.target.value)
+          }}
+        />
+      </label>
+      <p>Dalga biçiminde iki kenarı sürükleyerek kes. Seçim kayıttan uzunsa sonu sessiz kalır.</p>
+      <footer>
+        <button
+          disabled={trim < 0 || trim >= length || seconds < 0.1 || seconds > 600}
+          onClick={listen}
+        >
+          {playing ? <Pause /> : <Play />}Dinle
+        </button>
+        <button
+          className="primary"
+          disabled={trim < 0 || trim >= length || seconds < 0.1 || seconds > 600}
+          onClick={() => {
+            apply({ trim, seconds, gain })
+            close()
+          }}
+        >
+          Uygula
+        </button>
+      </footer>
+    </>
+  )
+}
