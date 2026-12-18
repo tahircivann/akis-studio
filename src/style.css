@@ -1674,3 +1674,22 @@ video {
     padding-inline: 12px;
   }
 }
+.space {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.space svg {
+  width: 14px;
+  height: 14px;
+}
+.recovery {
+  margin-top: 14px;
+  color: var(--mint);
+  max-width: 100%;
+}
+.dialogBody audio {
+  width: 100%;
+}

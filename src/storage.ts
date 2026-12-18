@@ -1,11 +1,20 @@
-import { type Project, cueSchema, storySchema, makeProject } from './model.ts'
+import { type Project, checkProject, cueSchema, storySchema, makeProject } from './model.ts'
 import { z } from 'zod'
 import { zipSync, unzipSync, strFromU8, strToU8, type Zippable } from 'fflate'
 const database = new Promise<IDBDatabase>((resolve, reject) => {
-  const r = indexedDB.open('akis-studio', 1)
-  r.onupgradeneeded = () => r.result.createObjectStore('projects', { keyPath: 'id' })
+  const r = indexedDB.open('akis-studio', 2)
+  r.onupgradeneeded = (e) => {
+    const db = r.result
+    if (e.oldVersion === 0) db.createObjectStore('projects', { keyPath: 'id' })
+    db.createObjectStore('sessions', { keyPath: 'id' })
+    db.createObjectStore('chunks', { keyPath: ['session', 'index'] })
+  }
+  r.onblocked = () => reject(new Error('Diğer stüdyo sekmelerini kapatıp yenile.'))
   r.onerror = () => reject(r.error)
-  r.onsuccess = () => resolve(r.result)
+  r.onsuccess = () => {
+    r.result.onversionchange = () => r.result.close()
+    resolve(r.result)
+  }
 })
 async function run<T>(op: (s: IDBObjectStore) => IDBRequest<T>) {
   const db = await database
@@ -17,8 +26,86 @@ async function run<T>(op: (s: IDBObjectStore) => IDBRequest<T>) {
   })
 }
 export const all = () => run<Project[]>((s) => s.getAll())
-export const save = (p: Project) => run((s) => s.put(p))
+export function save(p: Project, extra: string) {
+  if (checkProject(p, extra)) return Promise.reject(new Error('Gizlilik kontrolü gerekli.'))
+  return run((s) => s.put(p))
+}
 export const erase = (id: string) => run((s) => s.delete(id))
+export type Session = { id: string; project: string; scene: string; started: number; mime: string }
+const range = (id: string) => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER])
+
+async function recordingTx<T>(
+  mode: IDBTransactionMode,
+  work: (tx: IDBTransaction) => () => T,
+  includeProject = false,
+) {
+  const db = await database
+  return new Promise<T>((resolve, reject) => {
+    const stores = ['sessions', 'chunks']
+    if (includeProject) stores.push('projects')
+    const tx = db.transaction(stores, mode)
+    tx.onabort = () => reject(tx.error ?? new Error('Kayıt oturumu artık mevcut değil.'))
+    try {
+      const result = work(tx)
+      tx.oncomplete = () => resolve(result())
+    } catch (e) {
+      tx.abort()
+      reject(e)
+    }
+  })
+}
+export function appendChunk(session: Session, index: number, data: Blob) {
+  return recordingTx('readwrite', (tx) => {
+    if (index === 0) tx.objectStore('sessions').add(session)
+    tx.objectStore('chunks').add({ session: session.id, index, data })
+    return () => undefined
+  })
+}
+export const sessionLock = (id: string) => 'akis-mic-' + id
+export async function interrupted() {
+  const sessions = await recordingTx('readonly', (tx) => {
+    const req = tx.objectStore('sessions').getAll()
+    return () => req.result as Session[]
+  })
+  const held =
+    (await navigator.locks
+      ?.query()
+      .then((v) => v.held)
+      .catch(() => [])) ?? []
+  return sessions
+    .filter((s) => !held.some((l) => l.name === sessionLock(s.id)))
+    .sort((a, b) => a.started - b.started)
+}
+export function recordedBlob(session: Session) {
+  return recordingTx('readonly', (tx) => {
+    const req = tx.objectStore('chunks').getAll(range(session.id))
+    return () =>
+      new Blob(
+        req.result.map((row) => row.data),
+        { type: session.mime },
+      )
+  })
+}
+// Project update and removal of this session must commit or roll back together.
+export function finishSession(id: string, next?: { project: Project; extra: string }) {
+  if (next && checkProject(next.project, next.extra))
+    return Promise.reject(new Error('Gizlilik kontrolü gerekli.'))
+  return recordingTx(
+    'readwrite',
+    (tx) => {
+      const sessions = tx.objectStore('sessions')
+      const req = sessions.getKey(id)
+      req.onsuccess = () => {
+        if (!req.result) return tx.abort()
+        if (next) tx.objectStore('projects').put(next.project)
+        tx.objectStore('chunks').delete(range(id))
+        sessions.delete(id)
+      }
+      return () => undefined
+    },
+    !!next,
+  )
+}
 export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

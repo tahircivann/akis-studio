@@ -1,4 +1,6 @@
 import { Undo2, Redo2, Captions } from 'lucide-react'
+import { capture, stopTracks, type Take } from './recording'
+import { Space } from './recovery'
 import { Wave } from './wave'
 import { EditHistory } from './history'
 import { clipCues, tick, precise } from './model'
@@ -58,6 +60,8 @@ type Props = {
   setVertical: (next: boolean) => void
   p: Project
   change: (p: Project) => void
+  commitVoice: (p: Project, session?: string) => Promise<void>
+  rescue: (take: Take) => void
   quickStart: (blank: boolean) => void
   create: () => void
   publish: () => void
@@ -70,6 +74,8 @@ export function Editor({
   setVertical,
   p,
   change: saveProject,
+  commitVoice,
+  rescue,
   quickStart,
   create,
   publish,
@@ -261,12 +267,20 @@ export function Editor({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  async function attach(file: Blob) {
+  async function attach(file: Blob, take?: Take) {
     wait(true)
     fail('')
     try {
-      patch(await prepareVoice(file))
+      const voice = await prepareVoice(file)
+      const scenes = ss.map((scene, i) => (i === index ? { ...scene, ...voice, cues: [] } : scene))
+      await commitVoice({ ...p, scenes }, take?.session.id).catch(() => {
+        throw Error('Ses kaydedilemedi. Tarayıcıda yer açıp yeniden dene.')
+      })
+      history.push({ project: p, pos })
+      setRetry(false)
+      seek(start)
     } catch (e) {
+      if (take) return rescue({ ...take, reason: 'Yeni ses projeye eklenemedi.' })
       fail(
         e instanceof DOMException
           ? 'Ses dosyası okunamadı. MP3, WAV veya WebM dene.'
@@ -295,33 +309,38 @@ export function Editor({
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const r = new MediaRecorder(stream)
       recorder.current = r
-      const chunks: Blob[] = []
-      r.ondataavailable = (e) => {
-        if (e.data.size) chunks.push(e.data)
-      }
-      r.onstop = () => {
-        clearInterval(timer.current)
-        recording(null)
-        r.stream.getTracks().forEach((t) => t.stop())
-        recorder.current = null
-        if (chunks.length) attach(new Blob(chunks, { type: r.mimeType }))
-        else fail('Ses kaydı alınamadı.')
-      }
-      r.start(500)
-      seek(start)
-      recording(0)
-      pauseRecording(false)
-      let prev = performance.now(),
-        elapsed = 0
-      timer.current = window.setInterval(() => {
-        const now = performance.now()
-        if (r.state === 'recording') elapsed += (now - prev) / 1000
-        prev = now
-        recording(elapsed)
-        if (elapsed >= 599 && r.state === 'recording') r.stop()
-      }, 80)
+      await capture(
+        r,
+        p.id,
+        s.id,
+        async (take) => {
+          clearInterval(timer.current)
+          recording(null)
+          recorder.current = null
+          show('')
+          if (!take.file.size) fail('Ses kaydı alınamadı.')
+          else if (take.reason) rescue(take)
+          else await attach(take.file, take)
+        },
+        () => {
+          wait(false)
+          seek(start)
+          recording(0)
+          pauseRecording(false)
+          let prev = performance.now(),
+            elapsed = 0
+          timer.current = window.setInterval(() => {
+            const now = performance.now()
+            if (r.state === 'recording') elapsed += (now - prev) / 1000
+            prev = now
+            recording(elapsed)
+            if (elapsed >= 599 && r.state === 'recording') r.stop()
+          }, 80)
+        },
+      )
     } catch {
-      stream?.getTracks().forEach((t) => t.stop())
+      stopTracks(stream)
+      recorder.current = null
       setRetry(true)
       fail('Mikrofon açılamadı. Site iznini ve HTTPS veya localhost bağlantısını kontrol et.')
     } finally {
@@ -387,7 +406,7 @@ export function Editor({
           </span>
         </div>
         <button
-          disabled={locked}
+          disabled={locked || !!warn}
           onClick={() => {
             stop()
             create()
@@ -397,7 +416,7 @@ export function Editor({
           Yeni proje
         </button>
         <button
-          disabled={locked}
+          disabled={locked || !!warn}
           className="primary"
           onClick={() => {
             stop()
@@ -410,7 +429,7 @@ export function Editor({
       </div>
       {warn && (
         <p className="warn" role="alert">
-          {warn}
+          Kayıt bekliyor. {warn} Düzelttiğinde otomatik kayıt devam eder.
         </p>
       )}
       {err && (
@@ -648,14 +667,14 @@ export function Editor({
               ) : (
                 <label>{simple ? 'Sahne kaydı' : 'Seslendirme'}</label>
               )}
-              {s.voice && <small>Ses eklendi</small>}
+              <Space />
             </div>
             {rec !== null ? (
               recordControls
             ) : busy ? (
               <p>Ses hazırlanıyor…</p>
             ) : (
-              <fieldset disabled={playing}>
+              <fieldset disabled={playing || !!warn}>
                 {s.voice ? (
                   <>
                     <button className="audio" onClick={() => show('trim')}>
@@ -678,7 +697,7 @@ export function Editor({
           {simple && !ss.some((scene) => scene.voice) && !locked && (
             <div className="quickLinks">
               <span>{p.name === demoName ? 'Hazır örnek' : 'Kendi videon'}</span>
-              <button disabled={playing} onClick={() => quickStart(p.name === demoName)}>
+              <button disabled={playing || !!warn} onClick={() => quickStart(p.name === demoName)}>
                 <Plus />
                 {p.name === demoName ? 'Boş proje' : 'Hazır örnek'}
               </button>
