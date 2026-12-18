@@ -21,6 +21,7 @@ import {
   GraduationCap,
   Pencil,
   Timer,
+  FileCode,
 } from 'lucide-react'
 import {
   type Project,
@@ -40,7 +41,7 @@ import {
   precise,
   styled,
 } from './model'
-import { backup, download, restore } from './storage'
+import { backup, download, restore, downloadYaml } from './storage'
 import { makeRenderer } from './render'
 import { used, generate, lastUsage } from './generate'
 import { encode } from './media'
@@ -424,7 +425,7 @@ export function Projects({
           hidden
           ref={file}
           type="file"
-          accept=".akis"
+          accept=".akis,.yaml,.yml"
           onChange={async (e) => {
             const f = e.target.files?.[0]
             e.target.value = ''
@@ -438,8 +439,13 @@ export function Projects({
               }
               fail('')
               open(p)
-            } catch {
-              fail('Bu yedek okunamadı. Geçerli bir .akis dosyası seç.')
+            } catch (e) {
+              const text = (e as Error).message
+              fail(
+                /satır/.test(text)
+                  ? text
+                  : 'Bu yedek okunamadı. Geçerli bir .akis ya da .yaml dosyası seç.',
+              )
             }
           }}
         />
@@ -471,6 +477,15 @@ export function Projects({
                 }}
               >
                 <Download />
+              </button>
+              <button
+                className="icon"
+                title="YAML indir"
+                onClick={() => {
+                  downloadYaml(p, settings.extra).catch((e) => fail((e as Error).message))
+                }}
+              >
+                <FileCode />
               </button>
               <button className="icon" title="Projeyi sil" onClick={() => set(p)}>
                 <Trash2 />
