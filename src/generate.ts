@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { draft, risk, storySchema, type Story } from './model.ts'
+import { draft, risk, riskAcross, storySchema, type Story } from './model.ts'
 export const dayKey = () => 'akis-usage-' + new Date().toDateString()
 export const used = () => Number(localStorage.getItem(dayKey()) || '0')
 export const lastUsage = () =>
@@ -148,7 +148,7 @@ export async function generate(
   signal: AbortSignal,
   brief = false,
 ) {
-  const warn = risk(name + ' ' + note, extra)
+  const warn = riskAcross([name, ...note.split(/\r?\n/)], extra)
   if (warn) throw Error(warn)
   if (!['localhost', '127.0.0.1'].includes(location.hostname))
     throw Error('Ollama için uygulamayı localhost üzerinde aç.')

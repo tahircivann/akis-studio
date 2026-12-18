@@ -49,6 +49,7 @@ export type Scene = Story['scenes'][number] & {
   trim?: number
   gain?: number
   cues?: Cue[]
+  code?: string
 }
 export type Card = Story['cards'][number] & { level: number; due: number; misses?: number }
 export type Project = { id: string; name: string; scenes: Scene[]; cards: Card[]; updated: number }
@@ -98,23 +99,40 @@ export function risk(value: string, extra = '') {
   const blocked = extra.split(/[,\n]/).map(compact).filter(Boolean)
   if (blocked.some((w) => cleaned.includes(w)))
     return 'Yasaklı bir ad bulundu. Özel adları genel terimlerle değiştir.'
+  const visible = value.normalize('NFKC').replace(/[\p{Cf}\u00ad]/gu, '')
   if (
-    /https?:\/\/|www\.|git@|\b[\w.-]+@[\w.-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:sk-|gh[pousr]_|AKIA|eyJ)[\w-]{8,}|(?:password|token|key|secret|parola|şifre)\s*[:=]\s*\S+|Bearer\s+\S+|\/\w+\/\w+/i.test(
-      value,
+    /https?:\/\/|www\.|git@|\b[\w.-]+@[\w.-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:sk-|gh[pousr]_|github_pat_|AKIA|eyJ)[\w-]{8,}|(?:password|token|key|secret|parola|şifre)["']?\s*[:=]\s*\S+|Bearer\s+\S+|\/\w+\/\w+|-----BEGIN [\w ]*PRIVATE KEY-----|(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\//i.test(
+      visible,
     )
   )
     return 'Bağlantı, adres veya erişim bilgisi olabilir. Metni genelleştir.'
   return ''
 }
+export function riskAcross(lines: string[], extra: string) {
+  return risk(lines.join('\n'), extra) || (lines.length > 1 ? risk(lines.join(''), extra) : '')
+}
 export function checkProject(p: Project, extra: string) {
-  return risk(
-    [
-      p.name,
-      ...p.scenes.flatMap((s) => [s.title, s.notes, ...(s.cues ?? []).map((c) => c.text)]),
-      ...p.cards.flatMap((c) => [c.q, c.a]),
-    ].join('\n'),
-    extra,
-  )
+  // Check contiguous subtitles separately. Scene titles and notes may sit
+  // between adjacent cues in the project object but not in an SRT export.
+  const entries: [string, string][] = [['Proje adı', p.name]]
+  const cues: string[] = []
+  p.scenes.forEach((s, i) => {
+    const prefix = 'Sahne ' + (i + 1) + ' · '
+    entries.push([prefix + 'Başlık', s.title], [prefix + 'Notlar', s.notes])
+    if (s.code) entries.push([prefix + 'Kod', s.code])
+    for (const c of s.cues ?? []) {
+      cues.push(c.text)
+      entries.push([prefix + 'Altyazı', c.text])
+    }
+  })
+  p.cards.forEach((card, i) => entries.push(['Kart ' + (i + 1), card.q], ['Kart ' + (i + 1), card.a]))
+  const warning = risk(entries.map((e) => e[1]).join('\n'), extra) || riskAcross(cues, extra)
+  if (!warning) return ''
+  for (const [field, value] of entries) {
+    const reason = risk(value, extra)
+    if (reason) return field + ' · ' + reason
+  }
+  return 'Alanlar arasında · ' + warning
 }
 type Row = [Kind, string, number, string]
 type QA = [string, string]

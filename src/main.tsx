@@ -41,7 +41,14 @@ function App() {
   const [take, setTake] = useState<Take | null>(null)
   const [draft, setDraft] = useState<Project | null>(null)
   const revision = useRef(0)
-  const p = draft ?? projects.find((p) => p.id === id) ?? projects[0]
+  const committed = projects.find((p) => p.id === id) ?? projects[0]
+  const p = draft ?? committed
+  const rollback = draft
+    ? () => {
+        setDraft(null)
+        status('Kaydedildi')
+      }
+    : undefined
   function select(p: Project) {
     pick(p.id)
     localStorage.setItem('akis-current', p.id)
@@ -68,7 +75,11 @@ function App() {
     const next = { ...project, updated: Date.now() }
     const curr = ++revision.current
     if (checkProject(next, settings.extra)) {
-      setDraft(next)
+      if (page === 0) setDraft(next)
+      else {
+        alert('Kayıt bekliyor. Önce projedeki gizlilik uyarısını gider.')
+        return
+      }
       status('Kayıt bekliyor')
       return
     }
@@ -92,7 +103,10 @@ function App() {
         })
       : makeProject(demoName, lessons[demoName])
     const warning = checkProject(next, settings.extra)
-    if (warning) return alert(warning)
+    if (warning) {
+      if (!projects.length) go(1)
+      return alert(warning)
+    }
     localStorage.setItem('akis-quick-' + next.id, '1')
     open(next)
   }
@@ -205,6 +219,7 @@ function App() {
             quickStart={quickStart}
             create={create}
             saved={saved}
+            rollback={rollback}
             settings={settings}
             publish={() => set('export')}
             lock={lock}
@@ -243,7 +258,7 @@ function App() {
       {panel === 'new' && (
         <NewProject quickStart={quickStart} settings={settings} open={open} close={close} />
       )}
-      {panel === 'export' && (
+      {panel === 'export' && !draft && (
         <ExportPanel project={p} initialVertical={vertical} close={close} settings={settings} />
       )}
     </>

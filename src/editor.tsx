@@ -69,6 +69,7 @@ type Props = {
   publish: () => void
   settings: Settings
   saved: string
+  rollback?: () => void
   lock: (v: boolean) => void
 }
 export function Editor({
@@ -83,6 +84,7 @@ export function Editor({
   publish,
   settings,
   saved,
+  rollback,
   lock,
 }: Props) {
   const ss = p.scenes,
@@ -434,7 +436,17 @@ export function Editor({
       </div>
       {warn && (
         <p className="warn" role="alert">
-          Kayıt bekliyor. {warn} Düzelttiğinde otomatik kayıt devam eder.
+          <span>Kayıt bekliyor. {warn} Düzelttiğinde otomatik kayıt devam eder.</span>
+          {rollback && (
+            <button
+              onClick={() => {
+                stop()
+                rollback()
+              }}
+            >
+              Taslağı geri al
+            </button>
+          )}
         </p>
       )}
       {err && (
@@ -641,6 +653,16 @@ export function Editor({
                   </label>
                 </div>
               </>
+            )}
+            {s.code !== undefined && (
+              <label>
+                Kod
+                <textarea
+                  value={s.code}
+                  onChange={(e) => patch({ code: e.target.value })}
+                  maxLength={20000}
+                />
+              </label>
             )}
             <div className="notes">
               <div className="row">
@@ -861,6 +883,12 @@ export function Editor({
           extra={settings.extra}
           start={start}
           close={close}
+          checkExport={(cues) =>
+            checkProject(
+              { ...p, scenes: ss.map((scene, i) => (i === index ? { ...scene, cues } : scene)) },
+              settings.extra,
+            )
+          }
           apply={(cues) => patch({ cues })}
         />
       )}
@@ -897,6 +925,7 @@ export function Editor({
       {dialog === 'notes' && (
         <Dialog title="Konuşma notları" close={close} wide>
           {notes}
+          {warn && <p className="warn">Kayıt bekliyor. {warn}</p>}
           <footer>
             <button className="primary" onClick={close}>
               <Check />

@@ -1,7 +1,7 @@
 import { uncoveredSound } from './coverage'
 import { useEffect, useRef, useState } from 'react'
 import { Captions, Download, Plus, Trash2, TriangleAlert, WandSparkles } from 'lucide-react'
-import { type Cue, type Scene, subtitles, risk, tick, timecode } from './model'
+import { type Cue, type Scene, subtitles, risk, riskAcross, tick, timecode } from './model'
 import { decode } from './media'
 import { Dialog, Select } from './ui'
 import { download } from './storage'
@@ -13,12 +13,14 @@ export function CaptionPanel({
   start,
   close,
   apply,
+  checkExport,
 }: {
   scene: Scene
   extra: string
   start: number
   close: () => void
   apply: (c: Cue[]) => void
+  checkExport: (c: Cue[]) => string
 }) {
   const [cues, set] = useState(scene.cues || [])
   const [active, setActive] = useState<number[]>([])
@@ -126,7 +128,11 @@ export function CaptionPanel({
           ? 'Süreler çakışıyor veya sahne sınırı dışında.'
           : ''),
   )
-  const crossRisk = risk(cues.map((c) => c.text).join(' '), extra)
+  const crossRisk = riskAcross(
+    cues.map((c) => c.text),
+    extra,
+  )
+  const blocked = checkExport(cues)
   const disabled = !!busy || errors.some(Boolean) || !!crossRisk
   const next = cues.at(-1)?.to ?? 0
   return (
@@ -224,6 +230,9 @@ export function CaptionPanel({
           arasında riskli ifade var. {crossRisk}
         </p>
       )}
+      {blocked && !crossRisk && (
+        <p className="warn">Dosya indirmek için projeyi kontrol et. {blocked}</p>
+      )}
       <footer className="cueActions">
         <button
           disabled={!!busy || next >= scene.seconds || cues.length >= 1000}
@@ -238,7 +247,7 @@ export function CaptionPanel({
         {['SRT', 'VTT'].map((f) => (
           <button
             key={f}
-            disabled={disabled || !cues.length}
+            disabled={disabled || !cues.length || !!blocked}
             onClick={() =>
               download(
                 new Blob([subtitles([{ ...scene, cues }], f === 'VTT')], {

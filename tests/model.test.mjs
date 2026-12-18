@@ -160,3 +160,37 @@ test('a transcription ending early flags audible regions and ignores silence', a
   )
   assert.equal(uncoveredSound([], [], 3), null)
 })
+test('private text never appears in diagnostics, even across scenes and cues', async () => {
+  const { riskAcross } = await import('../src/model.ts')
+  const p = makeProject('Giriş', draft('Video', 'A\nB'))
+  const extra = 'Ihlamur Adası'
+  const testField = (object, key, value) => {
+    const old = object[key]
+    object[key] = value
+    const warn = checkProject(p, extra)
+    assert.ok(warn)
+    assert.doesNotMatch(warn, /ihlamur|adası|ih-la|uydurma/i)
+    object[key] = old
+  }
+  testField(p, 'name', 'İH-LA MUR ADASI')
+  testField(p.scenes[0], 'title', 'Ihlamur Adası')
+  testField(p.scenes[1], 'code', 'const api_key = "uydurma"')
+  testField(p.scenes[1], 'notes', 'to\u200bken=uydurma')
+  testField(p.cards[0], 'a', '{"password":"uydurma"}')
+  for (const pair of [
+    ['Ihlamur', 'Adası'],
+    ['htt', 'ps://example.org'],
+    ['to', 'ken=uydurma'],
+  ]) {
+    assert.ok(riskAcross(pair, extra))
+    pair.forEach((text, i) => (p.scenes[i].cues = [{ from: 0, to: 1, text }]))
+    assert.ok(checkProject(p, extra))
+  }
+})
+test('sensitive input is rejected before contacting a local model', async () => {
+  const { generate } = await import('../src/generate.ts')
+  await assert.rejects(
+    generate('Konu', 'to\nken=uydurma', '', 'model', 5000, new AbortController().signal),
+    /erişim bilgisi/,
+  )
+})

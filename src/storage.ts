@@ -114,7 +114,8 @@ export function download(blob: Blob, name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
-export async function backup(p: Project) {
+export async function backup(p: Project, extra: string) {
+  if (checkProject(p, extra)) throw Error('Gizlilik kontrolü gerekli.')
   const files: Zippable = {}
   for (const [i, s] of p.scenes.entries())
     if (s.voice) files[i + '.audio'] = new Uint8Array(await s.voice.arrayBuffer())
@@ -129,6 +130,7 @@ const schema = storySchema.extend({
     .array(
       storySchema.shape.scenes.element.extend({
         seconds: z.number().min(0.1).max(600).multipleOf(0.1),
+        code: z.string().max(20000).optional(),
         cues: z.array(cueSchema).max(1000).optional(),
         voice: z.string().max(120).optional(),
         trim: z.number().min(0).max(600).optional(),
