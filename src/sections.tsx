@@ -31,6 +31,7 @@ import {
   makeProject,
   review,
   risk,
+  riskAcross,
   checkProject,
   chapters,
   subtitles,
@@ -125,10 +126,17 @@ export function SettingsPanel({
   )
 }
 export function NewProject({
+  last,
+  quickStart,
   settings,
   open,
   close,
-}: Close & { settings: Settings; open: (p: Project) => void }) {
+}: Close & {
+  last?: Project
+  settings: Settings
+  open: (p: Project) => void
+  quickStart: (blank: boolean) => void
+}) {
   const [name, setName] = useState(''),
     [note, setNote] = useState(''),
     [type, setType] = useState('notes'),
@@ -144,7 +152,10 @@ export function NewProject({
   const title =
     type === 'lesson' ? name.trim() || topic : type === 'pilot' ? name.trim() || pilot : name.trim()
   const text = type === 'notes' || type === 'ai' ? note.trim() : ''
-  const warning = risk(title + ' ' + text + ' ' + (type === 'question' ? audience : ''), settings.extra)
+  const warning = riskAcross(
+    [title, type === 'question' ? audience : '', ...text.split(/\r?\n/)],
+    settings.extra,
+  )
   const create = async () => {
     setBusy(true)
     fail('')
@@ -153,6 +164,8 @@ export function NewProject({
       if (type === 'pilot') {
         const p = pilots[pilot]()
         if (name.trim()) p.name = name.trim()
+        const warning = checkProject(p, settings.extra)
+        if (warning) throw Error(warning)
         open(p)
         return
       }
@@ -204,6 +217,22 @@ export function NewProject({
   return (
     <Dialog title="Yeni proje" close={close}>
       <fieldset disabled={busy} className="draftControls">
+        {last && (
+          <button className="resume" onClick={() => open(last)}>
+            <RotateCcw />
+            Son projeye dön <span>{last.name}</span>
+          </button>
+        )}
+        <div className="pair">
+          <button onClick={() => quickStart(false)}>
+            <BookOpen />
+            Hazır örnek
+          </button>
+          <button onClick={() => quickStart(true)}>
+            <Plus />
+            Boş proje
+          </button>
+        </div>
         <label>
           Başlangıç yöntemi
           <Select
@@ -436,7 +465,7 @@ export function Projects({
                     fail(blocked)
                     return
                   }
-                  backup(p).catch(() => fail('Yedek oluşturulamadı.'))
+                  backup(p, settings.extra).catch(() => fail('Yedek oluşturulamadı.'))
                 }}
               >
                 <Download />
@@ -692,6 +721,7 @@ export function ExportPanel({
   const count = p.scenes.filter((s) => s.voice).length,
     seconds = duration(p.scenes)
   const warn =
+    checkProject(project, settings.extra) ||
     checkProject(p, settings.extra) ||
     (!scenes.length ? 'En az bir sahne seç.' : '') ||
     (vertical && seconds > 180 ? 'Shorts için toplam süreyi 3 dakikaya indir.' : '') ||
@@ -908,6 +938,10 @@ export function ExportPanel({
               <h3>
                 <ShieldCheck /> Gizlilik kontrolü
               </h3>
+              <p>
+                Otomatik tarama yalnızca metni kontrol eder. Videoyu izleyip ses kayıtlarını dinle.
+                Görüntülerdeki ve konuşmadaki özel bilgileri ayrıca kontrol et.
+              </p>
               <Consent checked={ok} onChange={approve}>
                 Başlıkları ve varsa kendi ses kayıtlarımı kontrol ettim. Proje adı, kuruma özel bilgi
                 veya kişisel veri içermiyor.

@@ -1,4 +1,6 @@
-import { Undo2, Redo2, Captions } from 'lucide-react'
+import { capture, shortfall, stopTracks, type Take } from './recording'
+import { Meter, MicrophoneDialog, microphone } from './microphone'
+import { Space } from './recovery'
 import { Wave } from './wave'
 import { EditHistory } from './history'
 import { clipCues, tick, precise } from './model'
@@ -13,6 +15,10 @@ import { StylePanel } from './stylepanel'
 import { meter } from './metrics'
 import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
+  Undo2,
+  Redo2,
+  Captions,
+  Mic2,
   ArrowUpFromLine,
   Plus,
   Check,
@@ -52,6 +58,7 @@ import {
   type Project,
   type Scene,
   type Kind,
+  demoName,
   pad,
   clock,
   templates,
@@ -70,10 +77,14 @@ type Props = {
   setVertical: (next: boolean) => void
   p: Project
   change: (p: Project) => void
+  commitVoice: (p: Project, session?: string) => Promise<void>
+  rescue: (take: Take) => void
+  quickStart: (blank: boolean) => void
   create: () => void
   publish: () => void
   settings: Settings
   saved: string
+  rollback?: () => void
   lock: (v: boolean) => void
 }
 export function Editor({
@@ -81,20 +92,38 @@ export function Editor({
   setVertical,
   p,
   change: saveProject,
+  commitVoice,
+  rescue,
+  quickStart,
   create,
   publish,
   settings,
   saved,
+  rollback,
   lock,
 }: Props) {
   const ss = p.scenes,
     total = duration(ss)
-  const [pos, seek] = useState(0),
+  const displayScenes = useMemo(
+    () => ss.map((scene) => ({ ...scene, look: scene.theme ?? p.theme })),
+    [ss, p.theme],
+  )
+  const sceneKey = 'akis-scene-' + p.id
+  const [simple, setSimple] = useState(() => !!localStorage.getItem('akis-quick-' + p.id))
+  const [pos, seek] = useState(() => {
+      const last = localStorage.getItem(sceneKey)
+      const i = ss.findIndex((scene) => scene.id === last)
+      return i > 0 ? duration(ss.slice(0, i)) : 0
+    }),
     [playing, play] = useState(false),
     [mute, muteAudio] = useState(false),
     [full, expand] = useState(false)
   const { index, offset, start } = at(ss, pos),
     s = ss[index]
+  useEffect(() => {
+    localStorage.setItem(sceneKey, s.id)
+  }, [sceneKey, s.id])
+  const [retry, setRetry] = useState(false)
   const [paused, pauseRecording] = useState(false)
   const [rehearsal, rehearse] = useState<number | null>(null)
   const [flashed, flash] = useState('')
@@ -212,7 +241,7 @@ export function Editor({
     )
     update(scenes, index + 1)
   }
-  async function toggle(silent = mute, from = pos, until = total) {
+  async function toggle(silent = mute, from = pos, until = total, single = false) {
     if (playing && silent === mute) {
       stop()
       return
@@ -231,12 +260,15 @@ export function Editor({
     const ctx = (context.current = new AudioContext())
     try {
       await ctx.resume()
-      const epoch = silent ? ctx.currentTime : await playVoices(ctx, ss, from)
+      const end = single ? start + s.seconds : until
+      const epoch = silent
+        ? ctx.currentTime
+        : await playVoices(ctx, single ? [s] : ss, single ? 0 : from)
       const tick = () => {
         if (context.current !== ctx) return
         const t = from + ctx.currentTime - epoch
-        seek(Math.min(until, t))
-        if (t >= until) stop()
+        seek(single && t >= end ? start : Math.min(end, t))
+        if (t >= end) stop()
         else requestAnimationFrame(tick)
       }
       tick()
@@ -271,6 +303,7 @@ export function Editor({
       ) {
         e.preventDefault()
         if (rec !== null) {
+          if (paused || recMarks.current.length >= 500 || e.repeat) return
           const t = tick(recTime.current)
           recMarks.current.push({ id: uid().slice(0, 8), type, t })
           flash(type)
@@ -310,13 +343,29 @@ export function Editor({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  async function attach(file: Blob, marks?: Mark[]) {
+  async function attach(file: Blob, take?: Take) {
     wait(true)
     fail('')
     try {
       const voice = await prepareVoice(file)
-      patch(marks?.length ? { ...voice, marks: marks.filter((m) => m.t < voice.seconds) } : voice)
+      if (take && shortfall(take.session, (await decode(file)).duration)) return rescue(take)
+      const marks = take && recMarks.current.length ? recMarks.current : s.marks
+      const next = {
+        ...s,
+        ...voice,
+        cues: [],
+        marks: marks?.filter((m) => m.t < voice.seconds),
+        code: s.code ? clipCode(s.code, 0, voice.seconds) : undefined,
+      }
+      const scenes = ss.map((scene, i) => (i === index ? next : scene))
+      await commitVoice({ ...p, scenes }, take?.session.id).catch(() => {
+        throw Error('Ses kaydedilemedi. Tarayıcıda yer açıp yeniden dene.')
+      })
+      history.push({ project: p, pos })
+      setRetry(false)
+      seek(start)
     } catch (e) {
+      if (take) return rescue({ ...take, reason: 'Yeni ses projeye eklenemedi.' })
       fail(
         e instanceof DOMException
           ? 'Ses dosyası okunamadı. MP3, WAV veya WebM dene.'
@@ -337,44 +386,52 @@ export function Editor({
     }
   }
   async function record() {
+    setRetry(false)
     if (s.voice) meter.retake()
     fail('')
     wait(true)
     let stream: MediaStream | undefined
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream = await microphone()
       const r = new MediaRecorder(stream)
       recorder.current = r
-      const chunks: Blob[] = []
-      r.ondataavailable = (e) => {
-        if (e.data.size) chunks.push(e.data)
-      }
-      r.onstop = () => {
-        clearInterval(timer.current)
-        recording(null)
-        r.stream.getTracks().forEach((t) => t.stop())
-        recorder.current = null
-        if (chunks.length) attach(new Blob(chunks, { type: r.mimeType }), recMarks.current)
-        else fail('Ses kaydı alınamadı.')
-      }
-      r.start(500)
-      seek(start)
-      recMarks.current = []
-      recTime.current = 0
-      recording(0)
-      pauseRecording(false)
-      let prev = performance.now(),
-        elapsed = 0
-      timer.current = window.setInterval(() => {
-        const now = performance.now()
-        if (r.state === 'recording') elapsed += (now - prev) / 1000
-        prev = now
-        recTime.current = elapsed
-        recording(elapsed)
-        if (elapsed >= 599 && r.state === 'recording') r.stop()
-      }, 80)
+      await capture(
+        r,
+        p.id,
+        s.id,
+        async (take) => {
+          clearInterval(timer.current)
+          recording(null)
+          recorder.current = null
+          show('')
+          if (!take.file.size) fail('Ses kaydı alınamadı.')
+          else if (take.reason) rescue(take)
+          else await attach(take.file, take)
+        },
+        () => {
+          wait(false)
+          seek(start)
+          recMarks.current = []
+          recTime.current = 0
+          recording(0)
+          pauseRecording(false)
+          let prev = performance.now(),
+            elapsed = 0
+          timer.current = window.setInterval(() => {
+            const now = performance.now()
+            if (r.state === 'recording') elapsed += (now - prev) / 1000
+            prev = now
+            recTime.current = elapsed
+            recording(elapsed)
+            if (elapsed >= 599 && r.state === 'recording') r.stop()
+          }, 80)
+        },
+        () => recMarks.current,
+      )
     } catch {
-      stream?.getTracks().forEach((t) => t.stop())
+      stopTracks(stream)
+      recorder.current = null
+      setRetry(true)
       fail('Mikrofon açılamadı. Site iznini ve HTTPS veya localhost bağlantısını kontrol et.')
     } finally {
       wait(false)
@@ -388,19 +445,28 @@ export function Editor({
     )
   }
   const recordControls = (
-    <div className="recControls">
-      <button className="icon" title={paused ? 'Kayda devam et' : 'Kaydı duraklat'} onClick={pause}>
-        {paused ? <Play /> : <Pause />}
-      </button>
-      <button className="record stop" onClick={() => recorder.current?.stop()}>
-        <Square fill="currentColor" />
-        Kaydı durdur · {clock(rec ?? 0)}
-      </button>
-      {dialog !== 'read' && (
-        <button className="icon" title="Okuma ekranı" onClick={() => show('read')}>
-          <Expand />
+    <div className="recordGroup">
+      {recorder.current && <Meter stream={recorder.current.stream} paused={paused} />}
+      <div className="recControls">
+        <button className="icon" title={paused ? 'Kayda devam et' : 'Kaydı duraklat'} onClick={pause}>
+          {paused ? <Play /> : <Pause />}
         </button>
-      )}
+        <button
+          className="record stop"
+          onClick={() => {
+            const r = recorder.current
+            if (r && r.state !== 'inactive') r.stop()
+          }}
+        >
+          <Square fill="currentColor" />
+          Kaydı durdur · {clock(rec ?? 0)}
+        </button>
+        {dialog !== 'read' && (
+          <button className="icon" title="Okuma ekranı" onClick={() => show('read')}>
+            <Expand />
+          </button>
+        )}
+      </div>
     </div>
   )
   const notes = (
@@ -422,7 +488,7 @@ export function Editor({
   const recordButton = (
     <button className="record" onClick={() => (s.voice ? show('replace') : record())}>
       <Mic />
-      Ses kaydet
+      {retry ? 'Yeniden dene' : 'Ses kaydet'}
     </button>
   )
   return (
@@ -459,7 +525,7 @@ export function Editor({
           Stil
         </button>
         <button
-          disabled={locked}
+          disabled={locked || !!warn}
           onClick={() => {
             stop()
             create()
@@ -469,7 +535,7 @@ export function Editor({
           Yeni proje
         </button>
         <button
-          disabled={locked}
+          disabled={locked || !!warn}
           className="primary"
           onClick={() => {
             stop()
@@ -482,12 +548,23 @@ export function Editor({
       </div>
       {warn && (
         <p className="warn" role="alert">
-          {warn}
+          <span>Kayıt bekliyor. {warn} Düzelttiğinde otomatik kayıt devam eder.</span>
+          {rollback && (
+            <button
+              onClick={() => {
+                stop()
+                rollback()
+              }}
+            >
+              Taslağı geri al
+            </button>
+          )}
         </p>
       )}
       {err && (
         <p className="warn" role="alert">
           {err}
+          {retry && s.voice && <button onClick={() => show('mic')}>Yeniden dene</button>}
           <button className="icon" onClick={() => fail('')}>
             ×
           </button>
@@ -499,7 +576,7 @@ export function Editor({
             <Art
               key={String(vertical)}
               vertical={vertical}
-              scene={{ ...s, look: s.theme ?? p.theme }}
+              scene={displayScenes[index]}
               index={index}
               t={rec ?? offset}
             />
@@ -594,82 +671,108 @@ export function Editor({
             </div>
           </div>
         </section>
-        <section className="panel inspector">
+        <section className={'panel inspector' + (simple ? ' focused' : '')}>
           <header>
             <h2>
-              <SlidersHorizontal />
-              Sahne ayarları
+              {simple ? <Mic /> : <SlidersHorizontal />}
+              {simple ? 'Seslendirme' : 'Sahne ayarları'}
             </h2>
+            <button
+              className="viewSwitch"
+              disabled={disabled}
+              aria-pressed={!simple}
+              onClick={() => {
+                if (simple) localStorage.removeItem('akis-quick-' + p.id)
+                else localStorage.setItem('akis-quick-' + p.id, '1')
+                setSimple(!simple)
+              }}
+            >
+              {simple ? <SlidersHorizontal /> : <Mic />}
+              {simple ? 'Ayarları aç' : 'Odaklan'}
+            </button>
             <span className="num">
               {pad(index + 1)} <em>/ {pad(ss.length)}</em>
             </span>
           </header>
           <fieldset disabled={disabled}>
-            <label>
-              Sahne başlığı
-              <input
-                value={s.title}
-                maxLength={64}
-                placeholder="Sahne başlığı"
-                onChange={(e) => patch({ title: e.target.value })}
-                onBlur={() => {
-                  if (!s.title.trim()) patch({ title: 'Başlıksız sahne' })
-                }}
-              />
-            </label>
-            <div className="tools">
-              <label>
-                Animasyon
-                <Select
-                  label="Animasyon"
-                  icon={<Box />}
-                  options={templates}
-                  value={s.kind}
-                  onChange={(kind) => patch({ kind: kind as Kind })}
-                />
-              </label>
-              <label>
-                Süre (sn)
-                <span className="stepper">
-                  <button
-                    className="icon"
-                    title="Süreyi azalt"
-                    disabled={s.seconds <= 0.1}
-                    onClick={() => patch({ seconds: Math.max(0.1, tick(s.seconds - 1)) })}
-                  >
-                    <Minus />
-                  </button>
+            {simple ? (
+              <div className="sceneGuide">
+                <strong>{s.title}</strong>
+                <p>
+                  {s.voice
+                    ? 'Kaydını dinle, gerekirse düzenle. Hazır olduğunda dışa aktar.'
+                    : 'Ses kaydet düğmesine bas ve bu sahneyi kendi sözlerinle anlat.'}
+                </p>
+              </div>
+            ) : (
+              <>
+                <label>
+                  Sahne başlığı
                   <input
-                    key={s.id + s.seconds}
-                    type="number"
-                    min={0.1}
-                    max={600}
-                    step="0.1"
-                    defaultValue={s.seconds}
-                    aria-label="Süre (sn)"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') e.currentTarget.blur()
-                    }}
-                    onBlur={(e) => {
-                      const val = Math.min(
-                        600,
-                        Math.max(0.1, tick(Number(e.target.value) || s.seconds)),
-                      )
-                      e.target.value = String(val)
-                      if (val !== s.seconds) patch({ seconds: val })
+                    value={s.title}
+                    maxLength={64}
+                    placeholder="Sahne başlığı"
+                    onChange={(e) => patch({ title: e.target.value })}
+                    onBlur={() => {
+                      if (!s.title.trim()) patch({ title: 'Başlıksız sahne' })
                     }}
                   />
-                  <button
-                    className="icon"
-                    title="Süreyi artır"
-                    disabled={s.seconds >= 600}
-                    onClick={() => patch({ seconds: Math.min(600, tick(s.seconds + 1)) })}
-                  >
-                    <Plus />
-                  </button>
-                </span>
-              </label>
-            </div>
+                </label>
+                <div className="tools">
+                  <label>
+                    Animasyon
+                    <Select
+                      label="Animasyon"
+                      icon={<Box />}
+                      options={templates}
+                      value={s.kind}
+                      onChange={(kind) => patch({ kind: kind as Kind })}
+                    />
+                  </label>
+                  <label>
+                    Süre (sn)
+                    <span className="stepper">
+                      <button
+                        className="icon"
+                        title="Süreyi azalt"
+                        disabled={s.seconds <= 0.1}
+                        onClick={() => patch({ seconds: Math.max(0.1, tick(s.seconds - 1)) })}
+                      >
+                        <Minus />
+                      </button>
+                      <input
+                        key={s.id + s.seconds}
+                        type="number"
+                        min={0.1}
+                        max={600}
+                        step="0.1"
+                        defaultValue={s.seconds}
+                        aria-label="Süre (sn)"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur()
+                        }}
+                        onBlur={(e) => {
+                          const val = Math.min(
+                            600,
+                            Math.max(0.1, tick(Number(e.target.value) || s.seconds)),
+                          )
+                          e.target.value = String(val)
+                          if (val !== s.seconds) patch({ seconds: val })
+                        }}
+                      />
+                      <button
+                        className="icon"
+                        title="Süreyi artır"
+                        disabled={s.seconds >= 600}
+                        onClick={() => patch({ seconds: Math.min(600, tick(s.seconds + 1)) })}
+                      >
+                        <Plus />
+                      </button>
+                    </span>
+                  </label>
+                </div>
+              </>
+            )}
             <div className="notes">
               <div className="row">
                 <label htmlFor="notlar">Konuşma notları</label>
@@ -693,15 +796,55 @@ export function Editor({
               }}
             />
             <div className="row">
-              <label>Seslendirme</label>
-              {s.voice && <small>Ses eklendi</small>}
+              {simple && s.voice ? (
+                <button
+                  className="listen"
+                  disabled={locked}
+                  onClick={() => {
+                    if (playing) stop()
+                    else {
+                      muteAudio(false)
+                      toggle(false, start, total, true)
+                    }
+                  }}
+                >
+                  <Play />
+                  {playing ? 'Durdur' : 'Kaydı dinle'}
+                </button>
+              ) : (
+                <label>
+                  {rec !== null
+                    ? 'Kayıt'
+                    : s.voice
+                      ? 'Ses eklendi'
+                      : simple
+                        ? 'Sahne kaydı'
+                        : 'Seslendirme'}
+                </label>
+              )}
+              {rec === null && (
+                <button
+                  className="listen"
+                  disabled={disabled || !!warn}
+                  onClick={() => show('mic')}
+                  title="Mikrofon seç ve prova yap"
+                >
+                  <Mic2 />
+                  Prova
+                </button>
+              )}
+              <Space />
             </div>
             {rec !== null ? (
-              recordControls
+              dialog === 'read' ? (
+                <p>Okuma ekranında kayıt sürüyor.</p>
+              ) : (
+                recordControls
+              )
             ) : busy ? (
               <p>Ses hazırlanıyor…</p>
             ) : (
-              <fieldset disabled={playing}>
+              <fieldset disabled={playing || !!warn}>
                 {s.voice ? (
                   <>
                     <button className="audio" onClick={() => show('trim')}>
@@ -721,6 +864,15 @@ export function Editor({
               </fieldset>
             )}
           </div>
+          {simple && !ss.some((scene) => scene.voice) && !locked && (
+            <div className="quickLinks">
+              <span>{p.name === demoName ? 'Hazır örnek' : 'Kendi videon'}</span>
+              <button disabled={playing || !!warn} onClick={() => quickStart(p.name === demoName)}>
+                <Plus />
+                {p.name === demoName ? 'Boş proje' : 'Hazır örnek'}
+              </button>
+            </div>
+          )}
         </section>
       </div>
       <section className="panel timeline">
@@ -752,7 +904,7 @@ export function Editor({
             <button
               className="add captionsBtn"
               title="Cümle düzelt"
-              disabled={disabled}
+              disabled={disabled || !!warn}
               onClick={() => show('sentence')}
             >
               <TextSelect />
@@ -858,7 +1010,7 @@ export function Editor({
               onClick={() => jump(sceneStart(i))}
             >
               <div className="thumb">
-                <Art scene={{ ...item, look: item.theme ?? p.theme }} index={i} thumb />
+                <Art scene={displayScenes[i]} index={i} thumb />
                 <span className="badge">{pad(i + 1)}</span>
                 <span className="duration">
                   {item.voice && <Mic />}
@@ -879,6 +1031,12 @@ export function Editor({
           extra={settings.extra}
           start={start}
           close={close}
+          checkExport={(cues) =>
+            checkProject(
+              { ...p, scenes: ss.map((scene, i) => (i === index ? { ...scene, cues } : scene)) },
+              settings.extra,
+            )
+          }
           apply={(cues) => patch({ cues })}
         />
       )}
@@ -897,12 +1055,21 @@ export function Editor({
       )}
       {dialog === 'sentence' && (
         <SentencePanel
+          projectId={p.id}
           scenes={ss}
           index={index}
           extra={settings.extra}
           close={close}
+          rescue={(take) => {
+            close()
+            rescue(take)
+          }}
           editText={(cues) => patch({ cues })}
-          apply={(scenes, at) => update(scenes, at)}
+          apply={async (scenes, at, session) => {
+            await commitVoice({ ...p, scenes }, session)
+            history.push({ project: p, pos })
+            seek(duration(scenes.slice(0, at)))
+          }}
         />
       )}
       {dialog === 'code' && (
@@ -970,6 +1137,7 @@ export function Editor({
       {dialog === 'notes' && (
         <Dialog title="Konuşma notları" close={close} wide>
           {notes}
+          {warn && <p className="warn">Kayıt bekliyor. {warn}</p>}
           <footer>
             <button className="primary" onClick={close}>
               <Check />
@@ -977,6 +1145,13 @@ export function Editor({
             </button>
           </footer>
         </Dialog>
+      )}
+      {dialog === 'mic' && (
+        <MicrophoneDialog
+          close={close}
+          record={() => (s.voice ? show('replace') : record())}
+          upload={() => input.current?.click()}
+        />
       )}
       {dialog === 'replace' && (
         <Confirm

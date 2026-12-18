@@ -1,6 +1,6 @@
 {
   "name": "akis",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Yerel teknik video editörü ve mülakat provası",
   "scripts": {
     "dev": "vite",
@@ -15,6 +15,10 @@
     "benchmark:video": "node scripts/benchmark-video.mjs",
     "postbuild": "node scripts/check-pages.mjs",
     "test:shorts": "node tests/shorts.mjs",
+    "test:studio": "node tests/studio.mjs",
+    "test:recovery": "node tests/recovery.mjs",
+    "test:privacy": "node tests/privacy.mjs",
+    "test:sync": "node tests/sync.mjs",
     "test:audio": "node tests/audio.mjs",
     "test:frames": "node tests/frames.mjs"
   },

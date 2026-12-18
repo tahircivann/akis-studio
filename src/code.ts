@@ -68,7 +68,7 @@ export function tokenize(line: string, lang: Lang): Token[] {
 // Narrower than the general filter: routes like /api/orders are normal in code, keys are not.
 export function secretInCode(text: string) {
   if (
-    /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk|pk|rk)_(?:live|test)_[\w]{8,}|\bsk-[\w-]{16,}|\bgh[pousr]_[\w]{16,}|\bAKIA[0-9A-Z]{16}\b|\beyJ[\w-]{10,}\.[\w-]{10,}|\bxox[abpr]-[\w-]{10,}|Bearer\s+[\w.~+/-]{12,}|(?:password|passwd|secret|token|api[_-]?key|parola|şifre)\s*[:=]\s*["']?(?!\s*(?:process\.env|env\.|\$\{|<|\.\.\.|["']?\s*$))[^\s"',;]{6,}|\b[\w.+-]+@[\w-]+\.[\w.]+\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:postgres|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s/:@]+:[^\s/@]+@/i.test(
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk|pk|rk)_(?:live|test)_[\w]{8,}|\bsk-[\w-]{16,}|\b(?:gh[pousr]_|github_pat_)[\w]{8,}|\bAKIA[0-9A-Z]{16}\b|\beyJ[\w-]{10,}\.[\w-]{10,}|\bxox[abpr]-[\w-]{10,}|Bearer\s+[\w.~+/-]{12,}|(?:password|passwd|secret|token|api[_-]?key|parola|şifre)["']?\s*[:=]\s*["']?(?!\s*(?:process\.env|env\.|\$\{|<|\.\.\.|["']?\s*$))[^\s"',;]{6,}|\b[\w.+-]+@[\w-]+\.[\w.]+\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:postgres|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s/:@]+:[^\s/@]+@/i.test(
       text,
     )
   )

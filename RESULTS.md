@@ -1,3 +1,47 @@
+# Akış Studio 2.1 · Stüdyo testleri
+
+**18 Aralık 2026** · Linux, Node.js 24.22.3 ve Chromium 156.0.8078.79. Uygulama yerel üretim derlemesinden çalıştırıldı. Tarayıcıların mikrofon izinleri ve cihaz hataları test profilinde simüle edildi.
+
+## Kayıt ve gizlilik
+
+| Deneme | Sonuç |
+|---|---|
+| Birim testleri ve derleme | 43 test geçti. 72 karelik görsel karşılaştırma eşleşti. Göreli dosya yolları ve 22 statik dosya doğrulandı. |
+| İlk kullanım | Hazır projede tek eylemle kayıt başlatılabiliyor. Tarayıcının izin adımı ayrı. Klavyeden başlatma, izin reddi, yeniden deneme, dosya yükleme seçeneği ve son sahneye dönüş kontrol edildi. 320 ve 390 pikselde yatay taşma görülmedi. |
+| Mikrofon | Cihaz değişimi, seviye göstergesi, beş saniyelik provayı dinleme, iptal ve mikrofonun serbest kalması geçti. |
+| Depolama | Önceki sürümün veritabanı açıldı. Alan tahmini alınamasa da kayıt düğmesi kullanılabildi. Cihaz kopması, parça yazarken kota hatası ve son proje yazma işleminin geri alınması durumlarında önceki ses korundu. Ham veri indirildi. |
+| Gizlilik | Kurgu ad yapıştırıldı, geri alındı, yinelendi. Kod içeren riskli yedek, iki satıra bölünmüş ifade ve model isteği engellendi. Hatalı içerik tarayıcı veritabanına veya günlüklere yazılmadı. Düzeltme ve yenilemeden sonra yeni güvenli metin geri geldi. |
+| Diğer özellikler | Yerel HTTPS altında `/studio/` yolunda kayıt, kesme, altyazı, yedek ve MP4/WebM denendi. 5,4 sn ses kesme testinde frekans geçişleri doğrulandı. 1080 × 1920, 25,5 sn Shorts ile SRT/VTT ve proje yedeği üretildi. |
+
+## P1 ile birlikte denenenler
+
+- Kayıt sırasında 1 ve 4 tuşlarıyla eklenen iki işaret yenilemeden sonra korundu. Duraklatma sırasında basılan 2 tuşu işaret eklemedi. Cümle yeniden okundu ve 720p MP4 olarak dışa aktarıldı. İki saniyelik kurgu için oynatıcı 2,005 saniye gösterdi. Geri alma eski iki işareti de geri getirdi.
+- Teknik soru, hedef izleyici, açılış, kaynak, kod ve terim sözlüğü için metin denetimleri birleştirildi. Örnek bir API yolu ve herkese açık belge adresi kullanılabildi. Yasaklı ad ve erişim bilgisi içeren girişler engellendi.
+- Whisper Tiny yerel dosyalarla iki sentetik kayıtta denendi. İngilizce örnek iki altyazıya dönüştü. Türkçe örnekte ikinci cümle atlandı ve uygulama 00:00:02.200 konumunda eksik konuşma uyarısı verdi. Test sırasında ses ve metin harici bir sunucuya gönderilmedi. Bu örnekler bir doğruluk puanı vermez.
+
+## Kayıt kesintisi
+
+Bir dakikalık sanal mikrofon testinde sekme olağan durdurma işlemi yapılmadan kapatıldı. Test, IndexedDB'deki sıralı parçaları SHA-256 ile ham indirmenin karşılık gelen bölümüyle karşılaştırır. Son denemede 60 saniyenin 59,8 saniyesi ve bir diyagram işareti kurtarıldı. Yeni projenin sesi indirilen dosyanın tamamıyla eşleşti. Önceki projenin ses özeti aynı kaldı. İki kesik kayıttan birini kurtarmanın diğerini silmediği ayrıca doğrulandı.
+
+Yoğun işlem yükü altında bir denemede 60 saniyenin yalnızca 52,2 saniyesi çözülebildi. Ham dosyanın son paket zamanı 59,59 saniyeydi ve paket zamanlarında boşluklar vardı. Veritabanına ulaşan verinin tamamı kurtarıldı. Kaynağın üretmediği veya yazılmamış sesi geri getirmek mümkün olmayabilir. Bu bulgudan sonra, duraklatmalar düşüldüğünde kayıt süresi ile çözülen ses arasında bir saniyeden fazla eksik varsa uygulama önceki sesin üzerine yazmadan kurtarma ekranını açıyor. Yapay kısalma testi bu davranışı doğruladı.
+
+## Beş dakikalık ses ve görüntü ölçümü
+
+| Ölçüm | 1. saniye | 299. saniye |
+|---|---:|---:|
+| Stüdyo önizlemesi | 0 ms | 0 ms |
+| 720p MP4, 30 kare/sn | +7 ms | +7 ms |
+
+`npm run test:sync` ile 48 kHz sentetik bir ses akışı MediaRecorder üzerinden kaydedildi. Kayıt duraklatılıp sürdürüldü. İki ses işareti için görüntüye eşzamanlı altyazılar kondu. Sahne üç yerden bölündü ve ortadaki iki bölüm yer değiştirdi. Önizlemede iki işaretin çevresinde Web Audio sinyali ile tuvalde ilk parlak piksel aynı görüntü yenileme döngüsünde örneklendi. 0 ms bu çözünürlükte ayırt edilebilir fark görülmediğini ifade eder. MP4'te FFmpeg ile çözülen ilk yüksek genlikli ses örneği ile işaretin göründüğü ilk kare karşılaştırıldı. Artı değer sesin daha geç geldiğini gösterir. Dört ölçüm de 100 ms sınırının içinde. Fiziksel mikrofon, hoparlör ve ekran gecikmeleri bu ölçüme dahil değildir.
+
+## Gerçek ortamda kalan denemeler
+
+1. Beş yeni katılımcıya ayrı, boş profillerde “Örnek bir sahneyi kendi sesinle kaydet ve dinle” görevini ver. Yönlendirme yapmadan kayıt başlatmaya kadar eylem sayısını, izin bekleme süresini, sesli önizleme zamanını ve takıldıkları adımı yaz. Hedef en az 4/5 kişinin 60 saniye içinde önizlemeye ulaşması.
+2. Gerçek mikrofonla masaüstü Chrome ve Edge'de ayrı ayrı beş dakika kaydet. İlk ve son saniyelere yakın görünür bir hareket ve aynı anda bir klik üret. Duraklat, sürdür, sahneleri böl ve ortadaki iki parçayı değiştir. Hem önizlemede hem de MP4'te ses başlangıcı ile ilk görünür işaret arasındaki farkı ölç. Tarayıcı sürümü, ses aygıtı, örnekleme hızı, ölçüm yöntemi ve dört sonucu kaydet. Her mutlak fark için hedef en çok 100 ms.
+
+---
+
+
 # Akış Studio 2.0 · Test sonuçları
 
 ## Hızlı özet

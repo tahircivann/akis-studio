@@ -124,42 +124,64 @@ function blockedName(value: string, extra: string) {
 export function risk(value: string, extra = '') {
   const name = blockedName(value, extra)
   if (name) return name
+  const visible = value.normalize('NFKC').replace(/[\p{Cf}\u00ad]/gu, '')
   if (
-    /https?:\/\/|www\.|git@|\b[\w.-]+@[\w.-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:sk-|gh[pousr]_|AKIA|eyJ)[\w-]{8,}|(?:password|token|key|secret|parola|şifre)\s*[:=]\s*\S+|Bearer\s+\S+|\/\w+\/\w+/i.test(
-      value,
+    /https?:\/\/|www\.|git@|\b[\w.-]+@[\w.-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:sk-|gh[pousr]_|github_pat_|AKIA|eyJ)[\w-]{8,}|(?:password|token|key|secret|parola|şifre)["']?\s*[:=]\s*\S+|Bearer\s+\S+|\/\w+\/\w+|-----BEGIN [\w ]*PRIVATE KEY-----|(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\//i.test(
+      visible,
     )
   )
     return 'Bağlantı, adres veya erişim bilgisi olabilir. Metni genelleştir.'
   return ''
 }
+export function riskAcross(lines: string[], extra: string) {
+  return risk(lines.join('\n'), extra) || (lines.length > 1 ? risk(lines.join(''), extra) : '')
+}
+export function codeRisk(value: string, extra: string) {
+  return blockedName(value, extra) || secretInCode(value.normalize('NFKC').replace(/\p{Cf}/gu, ''))
+}
 export function checkProject(p: Project, extra: string) {
-  const plan = p.plan
-  // Plan sources are public references, so only the blocked names apply to them.
-  const sources = plan?.cards.map((c) => c.source).join('\n') ?? ''
-  return (
-    risk(
-      [
-        p.name,
-        ...p.scenes.flatMap((s) => [s.title, s.notes, ...(s.cues ?? []).map((c) => c.text)]),
-        ...p.cards.flatMap((c) => [c.q, c.a]),
-        ...(plan
-          ? [
-              plan.question,
-              plan.audience,
-              ...plan.cards.flatMap((c) => [c.title, c.note]),
-              ...plan.openings.flatMap((o) => [o.title, o.hook, o.cover]),
-            ]
-          : []),
-      ].join('\n'),
-      extra,
-    ) ||
-    blockedName(sources, extra) ||
-    // Code keeps routes and paths, so it uses the narrower secret check.
-    p.scenes
-      .map((s) => (s.code ? secretInCode(s.code.text) || blockedName(s.code.text, extra) : ''))
-      .find(Boolean) ||
-    ''
-  )
+  // Check contiguous subtitles separately. Scene titles and notes may sit
+  // between adjacent cues in the project object but not in an SRT export.
+  const entries: [string, string][] = [['Proje adı', p.name]]
+  const cues: string[] = []
+  p.scenes.forEach((s, i) => {
+    const prefix = 'Sahne ' + (i + 1) + ' · '
+    entries.push([prefix + 'Başlık', s.title], [prefix + 'Notlar', s.notes])
+
+    for (const c of s.cues ?? []) {
+      cues.push(c.text)
+      entries.push([prefix + 'Altyazı', c.text])
+    }
+  })
+  p.cards.forEach((card, i) => entries.push(['Kart ' + (i + 1), card.q], ['Kart ' + (i + 1), card.a]))
+  // Allow public references and code routes while checking credentials
+  // and user-defined names in source fields and stored line snapshots.
+  if (p.plan) {
+    const plan = p.plan
+    entries.push(['Teknik soru', plan.question], ['Hedef izleyici', plan.audience])
+    for (const [i, card] of plan.cards.entries()) {
+      const label = 'Plan kartı ' + (i + 1)
+      entries.push([label, card.title], [label, card.note])
+      const reason = codeRisk(card.source, extra)
+      if (reason) return label + ' · Kaynak · ' + reason
+    }
+    for (const [i, o] of plan.openings.entries()) {
+      const label = 'Açılış ' + (i + 1)
+      entries.push([label, o.title], [label, o.hook], [label, o.cover])
+    }
+  }
+  for (const [i, s] of p.scenes.entries()) {
+    if (!s.code) continue
+    const reason = codeRisk([s.code.text, ...s.code.links.map((l) => l.text)].join('\n'), extra)
+    if (reason) return 'Sahne ' + (i + 1) + ' · Kod · ' + reason
+  }
+  const warning = risk(entries.map((e) => e[1]).join('\n'), extra) || riskAcross(cues, extra)
+  if (!warning) return ''
+  for (const [field, value] of entries) {
+    const reason = risk(value, extra)
+    if (reason) return field + ' · ' + reason
+  }
+  return 'Alanlar arasında · ' + warning
 }
 type Row = [Kind, string, number, string]
 type QA = [string, string]

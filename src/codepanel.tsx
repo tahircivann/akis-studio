@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Trash2, Link2, TriangleAlert, Scissors, Crosshair } from 'lucide-react'
-import { type Scene, tick, precise, uid, risk } from './model'
+import { type Scene, tick, precise, uid, codeRisk } from './model'
 import {
   type Code,
   type Lang,
@@ -8,7 +8,6 @@ import {
   emptyCode,
   codeLines,
   tokenize,
-  secretInCode,
   invalidLinks,
   longLines,
   splitLine,
@@ -40,8 +39,7 @@ export function CodePanel({
   // The draft lives only here until it passes the secret check, so secrets are never saved.
   const [draft, write] = useState(code.text)
   const [line, pick] = useState<number | null>(null)
-  const check = (text: string) =>
-    secretInCode(text) || (extra.trim() ? risk(text.replace(/[/:.@=]/g, ' '), extra) : '')
+  const check = (text: string) => codeRisk(text, extra)
   const warn = check(draft)
   const nodes = nodeLabels(scene.kind)
   const lines = codeLines(code.text)

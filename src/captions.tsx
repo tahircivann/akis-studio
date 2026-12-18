@@ -22,7 +22,7 @@ import {
   BookA,
   Undo2,
 } from 'lucide-react'
-import { type Cue, type Scene, subtitles, risk, tick, timecode } from './model'
+import { type Cue, type Scene, subtitles, risk, riskAcross, tick, timecode } from './model'
 import { decode } from './media'
 import { Dialog, Select, Consent } from './ui'
 import { download } from './storage'
@@ -34,12 +34,14 @@ export function CaptionPanel({
   start,
   close,
   apply,
+  checkExport,
 }: {
   scene: Scene
   extra: string
   start: number
   close: () => void
   apply: (c: Cue[]) => void
+  checkExport: (c: Cue[]) => string
 }) {
   const [cues, set] = useState(scene.cues || [])
   const [active, setActive] = useState<number[]>([])
@@ -76,9 +78,20 @@ export function CaptionPanel({
   const [preview, showPreview] = useState(false)
   const [before, remember] = useState<Cue[] | null>(null)
   const approved = terms.filter((t) => t.ok && t.from.trim() && t.to.trim())
+  const termWarning = riskAcross(
+    approved.flatMap((t) => [t.from, t.to]),
+    extra,
+  )
   const diff = termChanges(cues, approved)
   function saveTerms(next: typeof terms) {
     setTerms(next)
+    if (
+      riskAcross(
+        next.filter((t) => t.ok).flatMap((t) => [t.from, t.to]),
+        extra,
+      )
+    )
+      return
     localStorage.setItem(
       'akis-terms',
       JSON.stringify(next.filter((t) => t.ok && t.from.trim()).map(({ from, to }) => ({ from, to }))),
@@ -227,7 +240,11 @@ export function CaptionPanel({
     const cue = { from: tick(from), to: tick(Math.min(to, from + 4, scene.seconds)), text: '' }
     set([...cues, cue].sort((a, b) => a.from - b.from))
   }
-  const crossRisk = risk(cues.map((c) => c.text).join(' '), extra)
+  const crossRisk = riskAcross(
+    cues.map((c) => c.text),
+    extra,
+  )
+  const blocked = checkExport(cues)
   const disabled = !!busy || errors.some(Boolean) || !!crossRisk
   const next = cues.at(-1)?.to ?? 0
   return (
@@ -262,6 +279,7 @@ export function CaptionPanel({
             : 'Otomatik altyazı için sahneye ses ekle. Metni elle de girebilirsin.')}{' '}
         Zamanlar sahne başlangıcına göredir.
       </p>
+      {termWarning && <p className="warn">Sözlük kaydedilmedi. {termWarning}</p>}
       {error && <p className="warn">{error}</p>}
       {busy && range && (
         <p>
@@ -453,6 +471,9 @@ export function CaptionPanel({
           arasında riskli ifade var. {crossRisk}
         </p>
       )}
+      {blocked && !crossRisk && (
+        <p className="warn">Dosya indirmek için projeyi kontrol et. {blocked}</p>
+      )}
       <footer className="cueActions">
         <button
           disabled={!!busy || next >= scene.seconds || cues.length >= 1000}
@@ -465,7 +486,7 @@ export function CaptionPanel({
         {['SRT', 'VTT'].map((f) => (
           <button
             key={f}
-            disabled={disabled || !cues.length}
+            disabled={disabled || !cues.length || !!blocked}
             onClick={() =>
               download(
                 new Blob([subtitles([{ ...scene, cues }], f === 'VTT')], {

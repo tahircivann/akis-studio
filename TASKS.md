@@ -23,7 +23,7 @@ Her bağlantıda kullanım adımları, kabul testleri, ilgili dosyalar ve kaynak
 
 ### P0 · Hızlı ve güvenli kayıt
 
-Önce sesli bir örnek oluştur. Kayıt kesilirse ya da izin reddedilirse çalışmayı koru. Bu dört iş paralel başlayabilir.
+**2.1 uygulama durumu** · Hazır örnek, mikrofon provası, kesinti kurtarma ve gizlilik denetimi P1 araçlarıyla birleştirildi. [Test sonuçları ve pilot adımları](RESULTS.md) otomatik kontroller ile cihaz ve kullanıcı denemelerini ayrı gösterir. Beş yeni kullanıcıyla ilk kullanım ve fiziksel mikrofonla Chrome ve Edge denemeleri açık.
 
 | Görev | Önkoşul | Efor |
 |---|---|:---:|
@@ -34,7 +34,7 @@ Her bağlantıda kullanım adımları, kabul testleri, ilgili dosyalar ve kaynak
 
 ### P1 · Teknik anlatım ve kurgu
 
-Önce bir diyagramı anlatıma bağla. Ardından kod, altyazı ve yeniden okuma akışını aynı örnekte birleştir. Üç pilotla ölç.
+[P1 değişiklikleri](https://github.com/tahircivann/akis-studio/pull/21) ana dala alındı. Sahne planı, diyagram işaretleri, kod vurguları, terim sözlüğü, cümle düzenleme, stil ve pilot ölçümü mevcut. Üretim süresi ve anlaşılabilirlik için insanlı pilotlar bekliyor. Sıradaki geliştirme [S12 · Bağımsız Shorts kurgusu](https://github.com/tahircivann/akis-studio/issues/12).
 
 | Görev | Önkoşul | Efor |
 |---|---|:---:|

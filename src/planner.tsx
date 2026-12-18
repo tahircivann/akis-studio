@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Play, Sparkles, TriangleAlert, Gauge, RefreshCw } from 'lucide-react'
-import { type Project, type Kind, templates, clock, risk } from './model'
+import { type Project, type Kind, templates, clock, checkProject, riskAcross } from './model'
 import {
   type Plan,
   type PlanCard,
@@ -44,7 +44,7 @@ export function PlanPanel({
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
   if (!plan) {
-    const warn = risk(question + ' ' + audience, settings.extra)
+    const warn = riskAcross([question, audience], settings.extra)
     return (
       <Dialog title="Sahne planı" close={close}>
         <p>
@@ -93,6 +93,7 @@ export function PlanPanel({
       },
       'opening' + tab + Object.keys(v)[0],
     )
+  const warning = checkProject(p, settings.extra)
   const est = estimate(plan)
   const measured = measuredWpm(p.scenes)
   const hasBody = p.scenes.some((s) => s.part !== openingId)
@@ -129,6 +130,11 @@ export function PlanPanel({
   }
   return (
     <Dialog title="Sahne planı" close={close} wide>
+      {warning && (
+        <p className="warn" role="alert">
+          Kayıt bekliyor. {warning}
+        </p>
+      )}
       <div className="pair">
         <label>
           Teknik soru
@@ -197,7 +203,7 @@ export function PlanPanel({
           />
         </label>
         <span className="grow" />
-        <button onClick={rehearseOpening}>
+        <button disabled={!!warning} onClick={rehearseOpening}>
           <Play />
           Bu açılışla prova et
         </button>
@@ -291,7 +297,7 @@ export function PlanPanel({
       <p>Konuşma notları ve kaynaklar videoya basılmaz.</p>
       {isLocal && (
         <div className="row">
-          <button disabled={busy} onClick={requestDraft}>
+          <button disabled={busy || !!warning} onClick={requestDraft}>
             <Sparkles />
             {busy ? 'Taslak hazırlanıyor…' : 'Yerel modelden not taslağı iste'}
           </button>
@@ -337,7 +343,11 @@ export function PlanPanel({
         </button>
         <span className="grow" />
         <button onClick={close}>Kapat</button>
-        <button className="primary" onClick={() => (hasBody ? setConfirm(true) : build())}>
+        <button
+          disabled={!!warning}
+          className="primary"
+          onClick={() => (hasBody ? setConfirm(true) : build())}
+        >
           Sahnelere uygula
         </button>
       </footer>
