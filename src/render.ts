@@ -3,7 +3,15 @@ import { cameraFrame, demoTime, type DemoFrame } from './demo.ts'
 // renderer drives thumbnails, scrubbing and offline WebCodecs frames, even without WebGL.
 import { OrthographicCamera, Vector3, Object3D, CatmullRomCurve3, Vector2, Color } from 'three'
 import { pad, type Scene, type Kind } from './model.ts'
-import { diagramFor, palette, portraitLayout, tunedPortrait, type Item } from './diagram.ts'
+import {
+  diagramFor,
+  palette,
+  portraitLayout,
+  tunedPortrait,
+  stateNames,
+  type DiagramNode,
+  type Item,
+} from './diagram.ts'
 import { backoffMarks, diagramState, type DiagramState, type Mark } from './marks.ts'
 import { type Theme, theme } from './theme.ts'
 import { type Code, type Token, activeLink, codeLines, tokenize, windowFor, limits } from './code.ts'
@@ -74,7 +82,13 @@ const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 5000)
 camera.position.set(0, 510, 1000)
 camera.lookAt(0, 0, 0)
 camera.updateMatrixWorld()
-function device(c: C, [type, col, cx, cy, scale, label]: Node, thumb: boolean) {
+function device(
+  c: C,
+  [type, col, cx, cy, scale, label]: Node,
+  thumb: boolean,
+  ink = '#edf3ff',
+  halo = '#080d1a',
+) {
   c.save()
   c.translate(cx, cy)
   c.scale(scale, scale)
@@ -296,6 +310,138 @@ function device(c: C, [type, col, cx, cy, scale, label]: Node, thumb: boolean) {
       ),
       'white',
     )
+  } else if (type === 'worker') {
+    // Two stacked boxes with a gear on top: a process that does background work.
+    for (let i = 0; i < 2; i++)
+      slab(
+        196,
+        196,
+        104 + i * 78,
+        64,
+        gradient(c, -120, -220, 120, -120, tint(0.05), tint(-0.32)),
+        shade(140),
+        tint(0.12),
+        9,
+      )
+    const h = 183
+    const teeth = Array.from({ length: 24 }, (_, i) => {
+      const r = i % 2 ? 50 : 66,
+        a = (i * Math.PI) / 12
+      return pt(Math.cos(a) * r, Math.sin(a) * r, h)
+    })
+    c.shadowColor = col
+    c.shadowBlur = 14
+    poly(c, teeth, '#f4fff9', undefined, 1, 2)
+    c.shadowBlur = 0
+    poly(
+      c,
+      Array.from({ length: 16 }, (_, i) =>
+        pt(Math.cos((i * Math.PI) / 8) * 22, Math.sin((i * Math.PI) / 8) * 22, h),
+      ),
+      tint(-0.6),
+    )
+  } else if (type === 'user') {
+    // A person facing the viewer: shoulders and a head above the plinth.
+    const top = pt(0, 0, 24)[1]
+    c.shadowColor = col
+    c.shadowBlur = 18
+    c.beginPath()
+    c.ellipse(0, top - 22, 96, 92, 0, Math.PI, 2 * Math.PI)
+    c.closePath()
+    c.fillStyle = gradient(c, -96, top - 110, 96, top, tint(0.18), col, tint(-0.45))
+    c.fill()
+    c.shadowBlur = 0
+    c.strokeStyle = tint(0.3)
+    c.lineWidth = 2
+    c.stroke()
+    c.beginPath()
+    c.arc(0, top - 172, 54, 0, Math.PI * 2)
+    c.fillStyle = gradient(c, -40, top - 226, 40, top - 118, tint(0.4), tint(-0.2))
+    c.fill()
+    c.stroke()
+  } else if (type === 'lock') {
+    // A padlock: shackle above a solid body with a keyhole.
+    const top = pt(0, 0, 150)[1]
+    c.strokeStyle = tint(0.25)
+    c.lineWidth = 24
+    c.beginPath()
+    c.moveTo(-58, top + 20)
+    c.lineTo(-58, top - 46)
+    c.arc(0, top - 46, 58, Math.PI, 2 * Math.PI)
+    c.lineTo(58, top + 20)
+    c.stroke()
+    c.shadowColor = col
+    c.shadowBlur = 16
+    slab(
+      188,
+      150,
+      150,
+      122,
+      gradient(c, -120, -200, 120, -120, tint(0.15), tint(-0.2)),
+      shade(130),
+      tint(0.25),
+      14,
+    )
+    c.shadowBlur = 0
+    const [kx, ky] = pt(0, 76, 92)
+    circle(c, kx, ky - 10, 15, tint(-0.75))
+    poly(
+      c,
+      [
+        [kx - 8, ky - 6],
+        [kx + 8, ky - 6],
+        [kx + 12, ky + 26],
+        [kx - 12, ky + 26],
+      ],
+      tint(-0.75),
+    )
+  } else if (type === 'clock') {
+    // A clock face on a short stand. The hands are fixed so frames stay deterministic.
+    slab(120, 120, 60, 36, tint(-0.2), shade(80), col, 8)
+    const [, sy] = pt(0, 0, 60)
+    const cy = sy - 128,
+      r = 104
+    c.shadowColor = col
+    c.shadowBlur = 20
+    c.beginPath()
+    c.arc(0, cy, r, 0, Math.PI * 2)
+    c.fillStyle = gradient(c, -r, cy - r, r, cy + r, tint(-0.55), tint(-0.85))
+    c.fill()
+    c.shadowBlur = 0
+    c.lineWidth = 9
+    c.strokeStyle = col
+    c.stroke()
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6
+      line(
+        c,
+        [
+          [Math.cos(a) * (r - 14), cy + Math.sin(a) * (r - 14)],
+          [Math.cos(a) * (r - (i % 3 ? 24 : 34)), cy + Math.sin(a) * (r - (i % 3 ? 24 : 34))],
+        ],
+        tint(0.35),
+        i % 3 ? 3 : 6,
+      )
+    }
+    line(
+      c,
+      [
+        [0, cy],
+        [0, cy - 70],
+      ],
+      '#ffffff',
+      8,
+    )
+    line(
+      c,
+      [
+        [0, cy],
+        [-42, cy - 24],
+      ],
+      '#ffffff',
+      10,
+    )
+    circle(c, 0, cy, 9, col)
   } else {
     for (let i = 0; i < 3; i++) slab(138, 138, 84 + i * 63, 48, tint(-0.2), shade(86), col)
     if (type === 'load') {
@@ -322,10 +468,9 @@ function device(c: C, [type, col, cx, cy, scale, label]: Node, thumb: boolean) {
   }
   c.restore()
   if (thumb) return
-  c.fillStyle = '#edf3ff'
   c.font = '600 33px Inter'
   c.textAlign = 'center'
-  c.fillText(label, cx, cy + 134 * scale + 34)
+  haloText(c, label, cx, cy + 134 * scale + 34, ink, halo)
 }
 function path(a: Node, b: Node) {
   const dx = b[2] - a[2],
@@ -654,6 +799,35 @@ function codePanel(
   }
 }
 // A visible label for simulated data, top right, clear of titles and code.
+// A background-coloured outline keeps labels readable where an edge runs behind them.
+function haloText(c: C, text: string, x: number, y: number, ink: string, halo: string, max?: number) {
+  c.save()
+  c.strokeStyle = halo
+  c.lineWidth = 9
+  c.lineJoin = 'round'
+  c.strokeText(text, x, y, max)
+  c.fillStyle = ink
+  c.fillText(text, x, y, max)
+  c.restore()
+}
+function stateChip(c: C, text: string, x: number, y: number, color: string, t: Theme, big: boolean) {
+  c.save()
+  c.font = '700 ' + (big ? 30 : 24) + 'px Inter'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  const w = c.measureText(text).width + 28,
+    h = big ? 44 : 36
+  c.fillStyle = t.panel
+  c.strokeStyle = color
+  c.lineWidth = 2
+  c.beginPath()
+  c.roundRect(x - w / 2, y - h / 2, w, h, h / 2)
+  c.fill()
+  c.stroke()
+  c.fillStyle = color
+  c.fillText(text, x, y + 1)
+  c.restore()
+}
 function simTag(c: C, vertical: boolean, t: Theme) {
   const text = 'SİMÜLASYON · örnek veri'
   c.save()
@@ -727,7 +901,11 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       return
     }
     const d = diagramFor(scene)
-    const flat: Node[] = d.nodes.map((n) => [n.item, palette[n.hue], n.x, n.y, n.scale, n.label])
+    const look = theme(scene.look)
+    // A slow or failed node takes the theme's warning or failure colour.
+    const hueOf = (n: DiagramNode) =>
+      n.state === 'fail' ? look.fail : n.state === 'slow' ? look.warn : palette[n.hue]
+    const flat: Node[] = d.nodes.map((n) => [n.item, hueOf(n), n.x, n.y, n.scale, n.label])
     const nodes: Node[] = vertical
       ? portraitLayout(d).map((v, i) => [flat[i][0], flat[i][1], v.x, v.y, v.scale, flat[i][5]])
       : flat
@@ -741,7 +919,6 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     const cut = d.edges.map((e) => !!e.blocked)
     const code = scene.code?.text.trim() ? scene.code : null
     const box = code && !thumb ? diagramBox(vertical) : null
-    const look = theme(scene.look)
     const key = JSON.stringify([
       scene.kind,
       scene.title,
@@ -777,16 +954,24 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       base.globalAlpha = 1
       nodes.forEach((n, i) => {
         base.globalAlpha = d.nodes[i].faded ? 0.37 : 1
-        device(base, n, thumb || vertical)
+        device(base, n, thumb || vertical, look.label, look.bg)
         if (vertical) {
           base.textAlign = 'center'
           base.fillStyle = look.label
           base.font = '600 37px Inter'
           // Derived layouts put the label under each node; the tuned preset layouts keep theirs.
-          if (!tuned) base.fillText(n[5], n[2], n[3] + 150 * n[4] + 30, 260)
-          else if (nodes.length === 1) base.fillText(n[5], 450, 1180)
-          else if (nodes.length === 4 && i >= 2) base.fillText(n[5], n[2], n[3] + 135, 300)
-          else base.fillText(n[5], n[2] < 450 ? 661 : 226, n[3] - 32, 340)
+          const say = (x: number, y: number, max: number) =>
+            haloText(base, n[5], x, y, look.label, look.bg, max)
+          if (!tuned) say(n[2], n[3] + 150 * n[4] + 30, 260)
+          else if (nodes.length === 1) say(450, 1180, 340)
+          else if (nodes.length === 4 && i >= 2) say(n[2], n[3] + 135, 300)
+          else say(n[2] < 450 ? 661 : 226, n[3] - 32, 340)
+        }
+        const state = d.nodes[i].state
+        // The state is also written out, so it does not rest on colour alone.
+        if (state && !thumb) {
+          base.globalAlpha = 1
+          stateChip(base, stateNames[state], n[2], n[3] - 290 * n[4], n[1], look, vertical)
         }
       })
       base.restore()

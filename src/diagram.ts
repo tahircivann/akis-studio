@@ -4,16 +4,35 @@
 import { z } from 'zod'
 import type { Kind } from './model.ts'
 
-export const items = ['laptop', 'rack', 'data', 'redis', 'queue', 'load'] as const
+export const items = [
+  'laptop',
+  'rack',
+  'data',
+  'redis',
+  'queue',
+  'load',
+  'worker',
+  'user',
+  'lock',
+  'clock',
+] as const
 export type Item = (typeof items)[number]
 export const itemNames: Record<Item, string> = {
   laptop: 'İstemci',
-  rack: 'Sunucu',
+  rack: 'API sunucusu',
   data: 'Veritabanı',
   redis: 'Önbellek',
   queue: 'Kuyruk',
-  load: 'Ara katman',
+  load: 'Yük dengeleyici',
+  worker: 'İşçi',
+  user: 'Kullanıcı',
+  lock: 'Kilit',
+  clock: 'Saat',
 }
+// A node's health. Normal needs no field; slow and failed nodes change colour and get a symbol.
+export const states = ['slow', 'fail'] as const
+export type NodeState = (typeof states)[number]
+export const stateNames: Record<NodeState, string> = { slow: '… yavaş', fail: '✕ hata' }
 // Colours come from the channel palette only, so every diagram stays on-brand.
 export const palette = {
   blue: '#439cff',
@@ -36,6 +55,7 @@ export const nodeSchema = z.object({
   scale: z.number().min(0.3).max(2),
   label: z.string().trim().min(1).max(limits.label),
   faded: z.boolean().optional(),
+  state: z.enum(states).optional(),
 })
 export const edgeSchema = z.object({ from: id, to: id, blocked: z.boolean().optional() })
 const portraitSchema = z.object({
@@ -210,4 +230,76 @@ export function portraitLayout(d: Diagram): { x: number; y: number; scale: numbe
     y: fit(v.x, x0, x1, a.top, a.bottom),
     scale: Math.max(0.3, Math.min(2, v.scale * shrink)),
   }))
+}
+
+// Every part once, with a slow and a failed node: a background job that sends an e-mail.
+export function sample(): Diagram {
+  const n = (
+    id: string,
+    item: Item,
+    hue: Hue,
+    x: number,
+    y: number,
+    label: string,
+    state?: NodeState,
+  ): DiagramNode => ({ id, item, hue, x, y, scale: 0.42, label, ...(state ? { state } : {}) })
+  return {
+    v: 1,
+    nodes: [
+      n('user', 'user', 'blue', 150, 330, 'Kullanıcı'),
+      n('web', 'laptop', 'blue', 150, 640, 'Tarayıcı'),
+      n('lb', 'load', 'green', 450, 330, 'Yük dengeleyici'),
+      n('api', 'rack', 'purple', 450, 640, 'API'),
+      n('lock', 'lock', 'amber', 780, 330, 'Kilit'),
+      n('queue', 'queue', 'amber', 780, 640, 'Kuyruk', 'slow'),
+      n('clock', 'clock', 'blue', 1110, 330, 'Zamanlayıcı'),
+      n('worker', 'worker', 'green', 1110, 640, 'İşçi'),
+      n('cache', 'redis', 'red', 1440, 330, 'Önbellek', 'fail'),
+      n('db', 'data', 'green', 1440, 640, 'Veritabanı'),
+    ],
+    edges: [
+      { from: 'user', to: 'web' },
+      { from: 'web', to: 'lb' },
+      { from: 'lb', to: 'api' },
+      { from: 'api', to: 'queue' },
+      { from: 'api', to: 'lock' },
+      { from: 'clock', to: 'worker' },
+      { from: 'queue', to: 'worker' },
+      { from: 'worker', to: 'db' },
+      { from: 'worker', to: 'cache', blocked: true },
+    ],
+    camera: { breathe: true },
+  }
+}
+
+// Where node labels land, as the renderer draws them. Width is estimated from the
+// character count, so the check runs without a canvas.
+export type Box = { label: string; x: number; y: number; w: number; h: number }
+export function labelBoxes(d: Diagram, vertical: boolean, status = false): Box[] {
+  const box = (label: string, cx: number, baseline: number, size: number, max: number): Box => {
+    const w = Math.min(max, label.length * size * 0.56)
+    return { label, x: cx - w / 2, y: baseline - size * 0.8, w, h: size }
+  }
+  if (!vertical) return d.nodes.map((n) => box(n.label, n.x, n.y + 134 * n.scale + 34, 33, 1600))
+  const at = portraitLayout(d)
+  const tuned = tunedPortrait(d)
+  return d.nodes.map((n, i) => {
+    const p = { ...at[i] }
+    if (tuned && i === 0 && status) [p.y, p.scale] = [522, 0.72]
+    if (!tuned) return box(n.label, p.x, p.y + 150 * p.scale + 30, 37, 260)
+    if (d.nodes.length === 1) return box(n.label, 450, 1180, 37, 340)
+    if (d.nodes.length === 4 && i >= 2) return box(n.label, p.x, p.y + 135, 37, 300)
+    return box(n.label, p.x < 450 ? 661 : 226, p.y - 32, 37, 340)
+  })
+}
+export function labelOverlaps(d: Diagram, vertical: boolean, status = false): [string, string][] {
+  const b = labelBoxes(d, vertical, status)
+  const out: [string, string][] = []
+  for (let i = 0; i < b.length; i++)
+    for (let j = i + 1; j < b.length; j++) {
+      const [p, q] = [b[i], b[j]]
+      if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h)
+        out.push([p.label, q.label])
+    }
+  return out
 }

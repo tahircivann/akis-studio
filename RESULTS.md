@@ -122,6 +122,14 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - Tarayıcıda: geçersiz JSON ve olmayan düğüme giden bağlantı hata mesajıyla reddedildi. 6 düğümlü özel diyagram 16:9 ve 9:16'da çizildi, sayfa yenilendikten sonra korundu. "Hazır ayara dön" 3 düğümlü hazır ayarı geri getirdi.
 - Bilinen sınır: kesik bağlantı (`blocked`) hareketli paketi gizliyor, ama sabit çizgi soluk değil. Bu, açık devre ve kota hazır ayarlarında da önceden böyleydi. Kareleri değiştirmemek için korundu.
 
+## S22 · Parametrik düğüm kütüphanesi
+
+- Dört yeni parça eklendi: işçi, kullanıcı, kilit, saat. Toplam 10 parça aynı izometrik stilde çiziliyor. Saatin kolları sabit, böylece kareler her seferinde aynı çıkıyor.
+- Düğüm durumu: `slow` ve `fail`. Durum temanın uyarı ve hata rengini alıyor ve "… yavaş", "✕ hata" yazısıyla gösteriliyor, yani yalnızca renge dayanmıyor.
+- Etiket rengi kanal temasından geliyor. Etiketlere arka plan renginde kontur eklendi, arkalarından geçen bağlantı çizgisi yazıyı bozmuyor. İki temada kontrast denetimi geçti.
+- Okunurluk denetimi düğüm etiketlerinin çakışmasını 16:9 ve 9:16'da yakalıyor. 17 hazır ayarda ve örnek diyagramda çakışma yok.
+- Kare testine "tüm parçalar" örneği eklendi: 76 kare. Önceki 72 kare değişmedi.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.
