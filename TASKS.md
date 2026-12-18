@@ -1,32 +1,106 @@
-# Akış Studio görev listesi
+# Akış Studio · YouTube üretim planı
 
-İlk hedef, bir günlük nottan kendi sesinle 3–5 dakikalık bir ders videosu hazırlayıp aynı konuyu mülakatta tekrar edebilmek. Her madde, yanındaki koşul doğrulandığında kapatılabilir.
+**18 Aralık 2026** · [Canlı stüdyo](https://tahircivann.github.io/akis-studio/) · [Açık görevler](https://github.com/tahircivann/akis-studio/issues?q=is%3Aissue%20is%3Aopen%20sort%3Acreated-asc) · [2.0 ölçümleri](https://github.com/tahircivann/akis-studio/blob/2fe08dd/RESULTS.md)
 
-## P0 · İlk gerçek kayıt öncesi
+**Hedef** bir teknik soruyu kendi sesinle 3–5 dakikada anlatmak, hatalı bir cümleyi kolayca düzeltmek ve aynı projeden telefonda anlaşılabilen bir Shorts üretmek. Bu dönemde geliştirme önceliği stüdyoda. Temel akış GitHub Pages üzerinde hesap, model kurulumu ve ücretli API gerekmeden çalışmalı.
 
-- [ ] **01 · Hassas metni otomatik kayıttan önce durdur.** Yasaklı ad veya erişim bilgisi içeren bir değişiklik IndexedDB'ye, yedeğe veya modele ulaşmamalı. Kullanıcı metni düzeltene kadar son güvenli sürüm korunmalı.
-- [ ] **02 · Mikrofonu ve ses senkronunu gerçek cihazda doğrula.** Chrome ve Edge'de 5 dakikalık kaydı duraklat, böl, yeniden sırala ve MP4 olarak çıkar. Başta ve sonda görüntüyle ses arasındaki fark 100 ms'yi geçmemeli. Mikrofon izni reddedildiğinde önceki kayıt korunmalı.
-- [ ] **03 · Kayıt kaybını önle.** Depolama kotasını kayıttan önce göster. Kesilen kayıtların son tamamlanmış ses parçalarını sayfa yenilendikten sonra geri getir. Başarısız kayıtta kullanıcıya indirilebilir bir kopya sun.
+## İlk teslim
 
-## P1 · Günlük üretim
+Yeni kullanıcı [hazır örnekten kayda](https://github.com/tahircivann/akis-studio/issues/1) geçer, [ses seviyesini](https://github.com/tahircivann/akis-studio/issues/3) kontrol eder ve kısa bir prova dinler. [Kesilen kayıt](https://github.com/tahircivann/akis-studio/issues/2) geri getirilebilir. [Hassas metin kontrolü](https://github.com/tahircivann/akis-studio/issues/4) son güvenli sürümü korur. S02, S03 ve S04 önceki 03, 02 ve 01 numaralı açık işlerin devamıdır.
 
-Beş görev uygulandı. [Ölçümler ve test sınırları](RESULTS.md) Türkçe altyazı ve model yanıtlarının neden elle kontrol edilmesi gerektiğini gösteriyor.
+| Başarı ölçütü | Hedef | Nasıl ölçülür? |
+|---|---|---|
+| İlk kullanım | En fazla 3 eylemle kayıt, 5 kişiden en az 4’ü 60 sn içinde sesli önizleme | Tarayıcı izin ekranını ayrıca kaydet. İlk kez kullananlara müdahale etme. |
+| Kayıt | Başta ve sonda en fazla 100 ms kayma | 5 dk fiziksel mikrofon, Chrome ve Edge, duraklatma, bölme, MP4 |
+| Kurgu | Tek cümle düzeltmesi en fazla 30 sn, medyan aktif kurgu süresi %30 daha kısa | Aynı kişi, konu ve cihazla 2.0 karşılaştırması. Render ve bekleme süresini ayır. |
+| Anlaşılabilirlik | Her pilotta 5 kişiden en az 4’ü nedeni ve çözümün sınırını açıklayabilsin | Önce serbest anlatım al. Sorulan teknik problemi veya cevabı ipucu olarak verme. |
 
-- [x] **04 · Ses dalga biçimi ve hassas kırpma ekle.** Seçili aralığı dinle, 100 ms hassasiyetle kes ve önizleme ile video çıktısında aynı aralığı kullan.
-- [x] **05 · Geri al ve yinele.** Silme, bölme, sıralama ve ses değiştirme işlemlerinden sonra sahne süresi, kayıt ve notlar birlikte geri yüklenmeli.
-- [x] **06 · Yerel altyazı ve gizlilik kontrolü ekle.** Türkçe ve İngilizce sesleri cihazda yazıya dök. Riskli sözcükleri zaman koduyla işaretle. Düzeltilen altyazı SRT ve VTT olarak indirilebilmeli.
-- [x] **07 · Gerçek Ollama modeliyle maliyeti ölç.** 10 genel teknik konuda geçerli taslak sayısını, süreyi ve token tüketimini raporla. Model kapalıyken notlar kaybolmadan şablonlara dönülebilmeli.
-- [x] **08 · Uzun videolarda bellek tüketimini düşür.** 15 dakikalık 1080p projeyi ölç, desteklenen tarayıcılarda dosyaya parça parça yaz ve iptalden sonra tekrar dışa aktarmayı test et.
+Bunlar ürün için önerilen kabul hedefleri. İlk denemelerde sonuçları örneklem sayısıyla kaydet. Bu ölçüler YouTube tarafından belirlenmiş eşikler değildir.
 
-## P2 · Mülakat ve içerik çeşitliliği
+## Uygulama sırası
 
-- [x] **09 · Günlük tekrar ekranı ekle.** Tüm projelerde zamanı gelen kartları tek sırada göster. Örnek cevabı açmadan önce sesli prova için süre tut ve zorlanılan konuları listele.
-- [x] **10 · Yeni animasyonlar hazırla.** Rate limiting, retry/backoff ve circuit breaker örneklerinde normal akış ile hata senaryosunu ayrı ayrı göster.
-- [x] **11 · Shorts düzeni ekle.** Seçilen sahnelerden 1080 × 1920 video üret. Dikey önizlemede başlık, diyagram ve altyazılar çakışmamalı.
-- [ ] **12 · GitHub Pages dağıtımını doğrula.** Yayın kararı verildiğinde hedef deponun Pages desteğini kontrol et. HTTPS altında mikrofon, yedek taşıma, alt dizindeki varlıklar ve video indirmeyi test et. Kullanıcı projeleri site paketine girmemeli.
+Her bağlantıda kullanım adımları, kabul testleri, ilgili dosyalar ve kaynaklar bulunur. GitHub Issues güncel durumu gösterir. M orta, L büyük göreli eforu ifade eder.
 
-### 12 için doğrulama adımları
+### P0 · Hızlı ve güvenli kayıt
 
-- [x] Üretim paketini statik dosya listesiyle sınırla. Yerel HTTPS altında bir depo alt yolunda kayıt, yedek taşıma, altyazı ve video indirmeyi doğrula.
-- [x] Elle başlatılan Pages iş akışına yayın öncesi ve sonrası tarayıcı testleri ekle.
-- [ ] Yetkili bir hedef depoda Pages desteğini kontrol et, yayın seçildiğinde canlı adresi doğrula. Canlı test sentetik mikrofon kullanır. Kişisel bir kayıtla ayrıca P0 / 02 kontrolünü yap.
+Önce sesli bir örnek oluştur. Kayıt kesilirse ya da izin reddedilirse çalışmayı koru. Bu dört iş paralel başlayabilir.
+
+| Görev | Önkoşul | Efor |
+|---|---|:---:|
+| [S01 · Hazır bir konudan üç adımda ilk kayda başla](https://github.com/tahircivann/akis-studio/issues/1) | — | M |
+| [S02 · Kayıt kesildiğinde son sağlam ses parçasını geri getir](https://github.com/tahircivann/akis-studio/issues/2) | — | L |
+| [S03 · Mikrofon seviyesini göster ve beş dakikalık ses senkronunu doğrula](https://github.com/tahircivann/akis-studio/issues/3) | — | M |
+| [S04 · Hassas metni otomatik kayıttan ve yayın dosyalarından önce durdur](https://github.com/tahircivann/akis-studio/issues/4) | — | M |
+
+### P1 · Teknik anlatım ve kurgu
+
+Önce bir diyagramı anlatıma bağla. Ardından kod, altyazı ve yeniden okuma akışını aynı örnekte birleştir. Üç pilotla ölç.
+
+| Görev | Önkoşul | Efor |
+|---|---|:---:|
+| [S05 · Tek sorudan çekime hazır bir sahne planı çıkar](https://github.com/tahircivann/akis-studio/issues/5) | [S01](https://github.com/tahircivann/akis-studio/issues/1), [S04](https://github.com/tahircivann/akis-studio/issues/4) | M |
+| [S06 · Three.js diyagramını anlatıcının işaretlerine göre oynat](https://github.com/tahircivann/akis-studio/issues/6) | [S02](https://github.com/tahircivann/akis-studio/issues/2) | L |
+| [S07 · Kod satırını ve mimari diyagramı aynı anda vurgula](https://github.com/tahircivann/akis-studio/issues/7) | [S04](https://github.com/tahircivann/akis-studio/issues/4), [S06](https://github.com/tahircivann/akis-studio/issues/6) | L |
+| [S08 · Türkçe teknik altyazıyı dinleyerek hızla düzelt](https://github.com/tahircivann/akis-studio/issues/8) | [S04](https://github.com/tahircivann/akis-studio/issues/4) | M |
+| [S09 · Hatalı cümleyi seçerek kes veya yeniden seslendir](https://github.com/tahircivann/akis-studio/issues/9) | [S02](https://github.com/tahircivann/akis-studio/issues/2), [S06](https://github.com/tahircivann/akis-studio/issues/6), [S08](https://github.com/tahircivann/akis-studio/issues/8) | L |
+| [S10 · Tek tıkla kanal stilini uygula ve küçük ekranda okunurluğu denetle](https://github.com/tahircivann/akis-studio/issues/10) | [S01](https://github.com/tahircivann/akis-studio/issues/1) | M |
+| [S11 · Üç örnek dersle üretim süresini ve izleyicinin ne anladığını ölç](https://github.com/tahircivann/akis-studio/issues/11) | [S03](https://github.com/tahircivann/akis-studio/issues/3), [S05](https://github.com/tahircivann/akis-studio/issues/5), [S07](https://github.com/tahircivann/akis-studio/issues/7), [S09](https://github.com/tahircivann/akis-studio/issues/9), [S10](https://github.com/tahircivann/akis-studio/issues/10) | M |
+
+### P2 · YouTube yayını ve ölçüm
+
+Aynı kayıttan bağımsız kısa video, kapak seçenekleri ve yüklemeye hazır dosyalar üret. Sonucu yayınladığın sürümle karşılaştır.
+
+| Görev | Önkoşul | Efor |
+|---|---|:---:|
+| [S12 · Uzun videodan bağımsız, yeniden düzenlenebilir Shorts çıkar](https://github.com/tahircivann/akis-studio/issues/12) | [S06](https://github.com/tahircivann/akis-studio/issues/6), [S08](https://github.com/tahircivann/akis-studio/issues/8), [S10](https://github.com/tahircivann/akis-studio/issues/10) | M |
+| [S13 · Başlık, kapak ve açılışı aynı ekranda karşılaştır](https://github.com/tahircivann/akis-studio/issues/13) | [S05](https://github.com/tahircivann/akis-studio/issues/5), [S10](https://github.com/tahircivann/akis-studio/issues/10) | M |
+| [S14 · Yayın öncesi hataları bul ve tek seferde teslim dosyalarını hazırla](https://github.com/tahircivann/akis-studio/issues/14) | [S04](https://github.com/tahircivann/akis-studio/issues/4), [S08](https://github.com/tahircivann/akis-studio/issues/8), [S10](https://github.com/tahircivann/akis-studio/issues/10) | M |
+| [S15 · İzleyici kaybını sahneye bağla ve sonraki bölümde tek değişikliği dene](https://github.com/tahircivann/akis-studio/issues/15) | [S13](https://github.com/tahircivann/akis-studio/issues/13), [S14](https://github.com/tahircivann/akis-studio/issues/14) | M |
+
+### P3 · İleri üretim araçları
+
+Bu özellikler isteğe bağlıdır. Cihaz desteği, zaman kazancı ve kalite ölçümleri olumluysa varsayılan akışa al.
+
+| Görev | Önkoşul | Efor |
+|---|---|:---:|
+| [S16 · Kod demosunu ekran kaydı ve yumuşak yakınlaştırmayla anlat](https://github.com/tahircivann/akis-studio/issues/16) | [S04](https://github.com/tahircivann/akis-studio/issues/4), [S06](https://github.com/tahircivann/akis-studio/issues/6), [S10](https://github.com/tahircivann/akis-studio/issues/10) | L |
+| [S17 · Türkçe konuşma tanımada WebGPU ve WASM seçeneklerini ölç](https://github.com/tahircivann/akis-studio/issues/17) | [S08](https://github.com/tahircivann/akis-studio/issues/8) | M |
+| [S18 · Uzun videoyu işlerken editörün yanıt vermesini sağla](https://github.com/tahircivann/akis-studio/issues/18) | [S06](https://github.com/tahircivann/akis-studio/issues/6), [S14](https://github.com/tahircivann/akis-studio/issues/14) | L |
+| [S19 · Tek düğmeyle konuşma sesini temizle ve önceki hâliyle dinlet](https://github.com/tahircivann/akis-studio/issues/19) | [S03](https://github.com/tahircivann/akis-studio/issues/3) | M |
+| [S20 · İsteğe bağlı yerel kurgu asistanını şablonlarla karşılaştır](https://github.com/tahircivann/akis-studio/issues/20) | [S04](https://github.com/tahircivann/akis-studio/issues/4), [S05](https://github.com/tahircivann/akis-studio/issues/5), [S11](https://github.com/tahircivann/akis-studio/issues/11) | M |
+
+## İlk pilot · Bir kez tıkladım, neden iki sipariş oluştu?
+
+**Açılış cümlesi** “Burada tek bir tıklama var. Peki veritabanındaki ikinci siparişi kim oluşturdu?” İlk karede tek tık ve iki ayrı satır görünür. Aynı işlem boyunca istemci, servis ve veritabanı yerini korur.
+
+| Zaman | Anlatıcının amacı | Görüntü ve hareket |
+|---|---|---|
+| 00:00–00:12 | Sonucu ve soruyu göster | Bir tıklama, iki sipariş. İkinci satırı işaretle. |
+| 00:12–00:45 | İstek başarılıyken yanıtın kaybolabileceğini göster | İlk kayıt oluşur. Dönüş oku kesilir. İstemcinin zaman aşımı ile sunucunun sonucunu yan yana tut. |
+| 00:45–01:20 | İkinci kaydın nedenini bul | Tekrar gönderilen POST’u adım adım yürüt. İkinci INSERT sırasında diyagramı durdur. |
+| 01:20–02:15 | Aynı koşullarda çözümü göster | İstemci aynı işlem için aynı anahtarı kullanır. Sunucu işlemi anahtarla ilişkilendirir, tamamlanan işlemin sonucunu döndürür. Sayaç birde kalır. |
+| 02:15–03:05 | Çözümün sınırını anlat | Yeni bir sipariş yeni anahtar alır. Aynı anahtar ve farklı içerik, eşzamanlı istekler ve saklama süresi için sunucu sözleşmesini göster. |
+| 03:05–03:30 | Kararı özetle | “Zaman aşımı, sunucuda ne olduğunu tek başına söylemez.” Son karede iki akışı karşılaştır ve bitiş öğeleri için alan bırak. |
+
+**35 saniyelik Shorts** · İlk 3 saniyede iki sipariş, 3–12 arası kaybolan yanıt, 12–27 arası aynı anahtarla tekrar, son 8 saniyede tek kayıt ve sunucu desteği koşulu. Örnekteki sayılar simülasyondur. Anahtarın nasıl işlendiği API sözleşmesine bağlıdır. [Stripe · Yinelenen istekler](https://docs.stripe.com/api/idempotent_requests)
+
+**Sonraki iki pilot** · “Neden bütün istemciler aynı anda tekrar deniyor?” için eşit bekleme ile rastgele gecikmeyi aynı yükte karşılaştır. “Önbellek neden eski fiyatı döndürdü?” için güncelleme, geçersizleştirme ve süre aşımını göster. [AWS · Yeniden deneme ve jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) · [Redis · Cache-aside](https://redis.io/docs/latest/develop/use-cases/cache-aside/)
+
+## Tasarım kararlarının dayanağı
+
+| İncelenen kaynak | Stüdyodaki karşılığı |
+|---|---|
+| [3Blue1Brown](https://www.3blue1brown.com/lessons/neural-networks) · [ByteByteGo](https://bytebytego.com/guides/explaining-8-popular-network-protocols-in-1-diagram/) · [Red Blob Games](https://www.redblobgames.com/pathfinding/a-star/introduction.html) | Önce gözle görülür bir sonuç, sonra sabit diyagram üzerinde adım adım mekanizma. S05–S07 |
+| [Descript](https://www.descript.com/video-editing) · [Screen Studio](https://screen.studio/) · [Motion Canvas](https://motioncanvas.io/docs/code/) | Metinden kesim, seçilebilir kamera odağı, satırla eşzamanlı vurgu. S07, S09, S16 |
+| [Eğitim videosu araştırması](https://pmc.ncbi.nlm.nih.gov/articles/PMC5132380/) · [W3C altyazı rehberi](https://www.w3.org/WAI/media/av/captions/) · [W3C ses ve görüntü rehberi](https://www.w3.org/WAI/media/av/av-content/) | Bir sahnede bir karar, anlaşılır ses, elle kontrol edilen teknik terimler ve okunur etiketler. S03, S08, S10 |
+| [YouTube · Kısa kurgu](https://blog.youtube/creator-and-artist-stories/transitioning-your-long-form-content-to-youtube-shorts/) · [Kapak güncellemesi, Temmuz 2026](https://blog.youtube/news-and-events/youtube-studio-custom-thumbnail-updates/) | Tek başına anlamlı dikey kurgu ve iyi bir ilk kare. Özel Shorts kapağı yükleme seçeneği kanala göre değişebilir. S12 |
+| [YouTube Studio, Eylül 2026](https://blog.youtube/news-and-events/made-on-youtube-new-tools-power-creation-journey/) · [Başlık, kapak ve açılış, Aralık 2026](https://blog.youtube/creator-and-artist-stories/chucky-mrbeast-dynamic-thumbnails-video-ab-youtube-algorithm/) | Başlıkla verilen sözü açılışta göster. Videonun farklı kurgularını yerelde dene. YouTube’daki deneyler hesapta etkinse elle başlatılır. S05, S13 |
+| [YouTube · Kanal metrikleri](https://blog.youtube/creator-and-artist-stories/master-these-4-metrics/) · [Metrikler, Kasım 2026](https://developers.google.com/youtube/analytics/metrics) · [Boyutlar, Aralık 2026](https://developers.google.com/youtube/analytics/dimensions) | Tıklama, izleyici tutma ve trafik kaynağını birlikte değerlendir. Bir düşüşü neden ilan etmeden sonraki videoda tek bir değişikliği dene. S15 |
+
+## 2.0 sürümünden devralınan durum
+
+[Önceki görevlerin kabul koşulları](https://github.com/tahircivann/akis-studio/blob/2fe08dd/TASKS.md) · 01–03 için güncel kapsam S04, S03 ve S02 içinde takip edilir.
+
+- **04–08 tamamlandı.** Dalga biçimi, hassas kesim, geri al ve yinele, yerel altyazı, model maliyeti ve uzun video testi mevcut. Türkçe sentetik örnekte ikinci cümle atlandı. Uzun video testi sessizdi. S08, S17 ve S18 bu sınırları ele alır.
+- **09–11 tamamlandı.** Günlük tekrar, altı ek animasyon ve dikey çıktı kullanıma sunuldu.
+- **12 tamamlandı.** 18 Aralık 2026 tarihinde `gh-pages` dalından yayınlandı. Canlı HTTPS testinde simüle edilmiş mikrofon, yedek taşıma, MP4 ve WebM indirme doğrulandı. Gerçek cihaz senkronu S03 kapsamında. [Dağıtım kaydı](https://github.com/tahircivann/akis-studio/actions/runs/50257448949)
