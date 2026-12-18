@@ -2,6 +2,9 @@
 // renderer drives thumbnails, scrubbing and offline WebCodecs frames, even without WebGL.
 import { OrthographicCamera, Vector3, Object3D, CatmullRomCurve3, Vector2, Color } from 'three'
 import { pad, type Scene, type Kind } from './model.ts'
+import { backoffMarks, diagramState, type DiagramState, type Mark } from './marks.ts'
+import { type Theme, theme } from './theme.ts'
+import { type Code, type Token, activeLink, codeLines, tokenize, windowFor, limits } from './code.ts'
 type C = CanvasRenderingContext2D
 type P = [number, number]
 type Item = 'laptop' | 'rack' | 'data' | 'redis' | 'queue' | 'load'
@@ -436,11 +439,11 @@ function link(c: C, a: Node, b: Node, t: number, still = false) {
     circle(c, v.x, v.y, 6, '#ffffff')
   }
 }
-function background(c: C) {
-  c.fillStyle = '#080d1a'
+function background(c: C, t: Theme) {
+  c.fillStyle = t.bg
   c.fillRect(0, 0, 1600, 900)
-  glow(c, 800, 395, 870, '#263465', 0.45)
-  glow(c, 360, 560, 550, '#0a3767', 0.23)
+  glow(c, 800, 395, 870, t.glowA, 0.45)
+  glow(c, 360, 560, 550, t.glowB, 0.23)
   const center = new Vector2(800, 490)
   for (let i = -26; i <= 26; i++)
     for (const d of [-1, 1]) {
@@ -451,17 +454,17 @@ function background(c: C) {
           [0, y - d * 390],
           [1600, y + d * 390],
         ],
-        '#718bd81b',
+        t.grid,
         1.3,
       )
       for (let j = -7; j <= 7; j++) {
         const x = center.x + j * 116.92 + (i % 2) * 58.46
-        circle(c, x, y + d * (x - 800) * 0.4875, 1.6, '#8eaeed39')
+        circle(c, x, y + d * (x - 800) * 0.4875, 1.6, t.dots)
       }
     }
   const vignette = c.createRadialGradient(800, 470, 180, 800, 470, 936)
-  vignette.addColorStop(0, '#05091300')
-  vignette.addColorStop(1, '#060915c9')
+  vignette.addColorStop(0, t.vignette + '00')
+  vignette.addColorStop(1, t.vignette + 'c9')
   c.fillStyle = vignette
   c.fillRect(0, 0, 1600, 900)
 }
@@ -474,10 +477,6 @@ function status(kind: Kind, t: number) {
       return '429   ·   ' + (8 - n) + ' sn sonra dene'
     case 'retry':
       return '200 OK   ·   İlk denemede başarı'
-    case 'backoff':
-      return n === 7
-        ? '4. deneme   ·   200 OK'
-        : '503   ·   ' + (n < 1 ? '1 sn' : n < 3 ? '2 sn' : '4 sn') + ' bekle'
     case 'breaker':
       return 'Kapalı   ·   İstek iletildi'
     case 'open':
@@ -486,7 +485,7 @@ function status(kind: Kind, t: number) {
       return ''
   }
 }
-function lines(text: string, limit: number) {
+export function lines(text: string, limit: number) {
   const parts: string[] = []
   for (const word of text.trim().split(/\s+/)) {
     if (parts.length && parts.at(-1)!.length + word.length + 1 <= limit)
@@ -495,42 +494,57 @@ function lines(text: string, limit: number) {
   }
   return parts
 }
-function subtitle(c: C, scene: Scene, time: number, portrait: boolean) {
+export function captionRows(text: string, portrait: boolean, scale = 1) {
+  const rows = lines(text, Math.floor((portrait ? 33 : 72) / scale))
+  const h = portrait
+    ? Math.min(Math.round(49 * scale), Math.floor((196 * scale) / rows.length))
+    : Math.min(Math.round(38 * scale), Math.floor((86 * scale) / rows.length))
+  return { rows, h, top: (portrait ? 1508 : 890) - h * rows.length - 14 }
+}
+function subtitle(c: C, scene: Scene, time: number, portrait: boolean, t: Theme) {
   const cue = scene.cues?.find((u) => time >= u.from && time < u.to)
   if (!cue) return
   const x = portrait ? 450 : 800,
     w = portrait ? 780 : 1490
-  const rows = lines(cue.text, portrait ? 33 : 72)
-  const h = portrait
-    ? Math.min(49, Math.floor(196 / rows.length))
-    : Math.min(38, Math.floor(86 / rows.length))
+  const { rows, h } = captionRows(cue.text, portrait, t.captionScale)
   const y = (portrait ? 1508 : 890) - h * rows.length - 14
   c.save()
-  c.fillStyle = '#030713ed'
+  c.fillStyle = t.captionBg + 'ed'
   c.beginPath()
   c.roundRect(x - w / 2, y, w, h * rows.length + 12, 14)
   c.fill()
   c.font = '600 ' + Math.floor(h * 0.8) + 'px Inter'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
-  c.fillStyle = '#fff'
+  c.fillStyle = t.captionText
   rows.forEach((v, i) => c.fillText(v, x, y + 6 + h * (i + 0.5), w - 35))
   c.restore()
 }
-function badge(c: C, kind: Kind, time: number, x: number, y: number) {
-  const text = status(kind, time)
-  if (!text) return
-  const color =
-    kind === 'open' || kind === 'throttled'
-      ? red
-      : kind === 'backoff' && Math.floor(time) % 8 !== 7
-        ? amber
-        : green
+const toneColor = (t: Theme) => ({ idle: t.info, busy: t.info, fail: t.fail, ok: t.ok })
+// Success and failure also differ by a symbol, not only by colour.
+const toneMark = { idle: '', busy: '… ', fail: '✕ ', ok: '✓ ' }
+// Scenes with narrator marks, and the backoff example, follow the marks instead of a loop.
+export function sceneMarks(scene: Scene): Mark[] | null {
+  return scene.marks?.length ? scene.marks : scene.kind === 'backoff' ? backoffMarks() : null
+}
+function label(scene: Scene, time: number) {
+  const marks = sceneMarks(scene)
+  return marks ? diagramState(marks, time).label : status(scene.kind, time)
+}
+function badge(c: C, scene: Scene, time: number, x: number, y: number, t: Theme) {
+  const kind = scene.kind,
+    marks = sceneMarks(scene)
+  const state = marks && diagramState(marks, time)
+  const failed = kind === 'open' || kind === 'throttled'
+  const raw = state ? state.label : status(kind, time)
+  if (!raw) return
+  const text = (state ? toneMark[state.tone] : failed ? toneMark.fail : toneMark.ok) + raw
+  const color = state ? toneColor(t)[state.tone] : failed ? t.fail : t.ok
   c.save()
   c.font = '600 29px Inter'
   c.textAlign = 'center'
   const w = c.measureText(text).width + 62
-  c.fillStyle = '#0c1527'
+  c.fillStyle = t.panel
   c.strokeStyle = color
   c.lineWidth = 2
   c.beginPath()
@@ -565,6 +579,180 @@ function portraitNodes(nodes: Node[]): Node[] {
     return [type, color, x, y, scale, label]
   })
 }
+function marked(c: C, route: Node[][], st: DiagramState, t: Theme) {
+  const n = route.length
+  const at = st.pulse === null ? -1 : Math.min(n - 1, Math.floor(st.pulse * n))
+  const color = toneColor(t)[st.tone]
+  route.forEach(([a, b], i) => {
+    const active =
+      i === at || (st.pulse === null && st.tone === 'ok') || (st.tone === 'fail' && i === n - 1)
+    if (!active) return
+    const curve = path(a, b)
+    const points = curve.getPoints(32).map((v) => [v.x, v.y] as P)
+    c.save()
+    c.globalAlpha = 0.85
+    if (st.tone === 'fail') c.setLineDash([14, 12])
+    line(c, points, color, 7)
+    c.setLineDash([])
+    // Arrow head in the travel direction, and a short label above the middle of the edge.
+    const toClient = st.returning || st.tone === 'ok'
+    const end = curve.getPointAt(toClient ? 0.12 : 0.88),
+      back = curve.getPointAt(toClient ? 0.2 : 0.8)
+    const angle = Math.atan2(end.y - back.y, end.x - back.x)
+    c.translate(end.x, end.y)
+    c.rotate(angle)
+    poly(
+      c,
+      [
+        [14, 0],
+        [-12, -12],
+        [-12, 12],
+      ],
+      color,
+    )
+    c.restore()
+    const mid = curve.getPointAt(0.5)
+    c.save()
+    c.font = '700 26px Inter'
+    c.textAlign = 'center'
+    c.fillStyle = color
+    c.fillText(
+      st.tone === 'fail' ? '✕ Yanıt yok' : st.returning || st.tone === 'ok' ? '✓ Yanıt' : '→ İstek',
+      mid.x,
+      mid.y - 26,
+    )
+    c.restore()
+  })
+  if (st.pulse === null) return
+  const local = st.pulse * n - at
+  const [a, b] = route[at]
+  const v = path(a, b).getPointAt(Math.max(0, Math.min(1, local)))
+  glow(c, v.x, v.y, 34, color)
+  glow(c, v.x, v.y, 16, mix(color, 0.32))
+  circle(c, v.x, v.y, 7, '#ffffff')
+}
+// Code scenes put the diagram beside (16:9) or below (9:16) the code panel.
+type Box = [number, number, number]
+const diagramBox = (vertical: boolean): Box => (vertical ? [225, 790, 0.5] : [770, 150, 0.52])
+const panelRect = (vertical: boolean) =>
+  vertical
+    ? { x: 40, y: 330, w: 820, h: 440, font: 24, row: 34 }
+    : { x: 36, y: 150, w: 740, h: 560, font: 25, row: 37 }
+const tokenColor: Record<Token['kind'], string> = {
+  plain: '#e8edf7',
+  keyword: '#a382ff',
+  string: '#7ee0b0',
+  number: '#ffba50',
+  comment: '#7d8aa3',
+  key: '#7cc0ff',
+  punct: '#b9c3d6',
+}
+export const sequenceLead = 1.5
+export const nodeLabels = (kind: Kind) => layouts[kind].map((n) => n[5])
+function codePanel(
+  c: C,
+  code: Code,
+  nodes: Node[],
+  box: Box,
+  time: number,
+  vertical: boolean,
+  t: Theme,
+) {
+  const link = activeLink(code, time)
+  // Sequence mode: the code fills the frame first, then the diagram shows the linked node.
+  const sequence = code.layout === 'sequence'
+  const showCode = !sequence || !link || time - link.t < sequenceLead
+  const r = sequence
+    ? {
+        ...panelRect(vertical),
+        y: vertical ? 330 : 150,
+        h: vertical ? 900 : 560,
+        w: vertical ? 820 : 1528,
+      }
+    : panelRect(vertical)
+  const node = link ? nodes[link.node] : undefined
+  const at = node && ([box[0] + node[2] * box[2], box[1] + node[3] * box[2]] as P)
+  if (showCode) {
+    const all = codeLines(code.text)
+    const { first, last } = windowFor(code, link?.line ?? null, vertical)
+    const max = vertical ? limits.vertical : limits.horizontal
+    c.save()
+    c.fillStyle = '#0a1020f2'
+    c.strokeStyle = '#2b3650'
+    c.lineWidth = 2
+    c.beginPath()
+    c.roundRect(r.x, r.y, r.w, r.h, 18)
+    c.fill()
+    c.stroke()
+    c.font = '500 ' + r.font + 'px Mono'
+    c.textBaseline = 'middle'
+    c.textAlign = 'left'
+    const gutter = r.font * 2.4
+    for (let i = first; i < last; i++) {
+      const y = r.y + 22 + (i - first) * r.row + r.row / 2
+      if (link?.line === i) {
+        c.fillStyle = '#439cff33'
+        c.fillRect(r.x + 4, y - r.row / 2, r.w - 8, r.row)
+        c.fillStyle = blue
+        c.fillRect(r.x + 4, y - r.row / 2, 6, r.row)
+      }
+      c.fillStyle = t.muted
+      c.textAlign = 'right'
+      c.fillText(String(i + 1), r.x + gutter - 8, y)
+      c.textAlign = 'left'
+      let x = r.x + gutter + 6,
+        used = 0
+      for (const tok of tokenize(all[i], code.lang)) {
+        if (used >= max) break
+        const text = used + tok.text.length > max ? tok.text.slice(0, max - used - 1) + '…' : tok.text
+        used += tok.text.length
+        c.fillStyle = tokenColor[tok.kind]
+        c.fillText(text, x, y)
+        x += c.measureText(text).width
+      }
+    }
+    c.restore()
+    if (!sequence && link && at) {
+      const y = r.y + 22 + (link.line - first) * r.row + r.row / 2
+      if (link.line >= first && link.line < last) {
+        const from: P = vertical ? [r.x + r.w / 2, r.y + r.h] : [r.x + r.w, y]
+        c.save()
+        c.setLineDash([10, 9])
+        line(c, [from, at], blue, 3)
+        c.restore()
+      }
+    }
+  }
+  if (at && (!sequence || !showCode)) {
+    c.save()
+    c.strokeStyle = blue
+    c.lineWidth = 5
+    c.beginPath()
+    c.arc(at[0], at[1] - 40 * box[2], 150 * box[2] * (node?.[4] ?? 1), 0, Math.PI * 2)
+    c.stroke()
+    c.restore()
+  }
+}
+// A visible label for simulated data, top right, clear of titles and code.
+function simTag(c: C, vertical: boolean, t: Theme) {
+  const text = 'SİMÜLASYON · örnek veri'
+  c.save()
+  c.font = '700 ' + (vertical ? 24 : 22) + 'px Inter'
+  c.textAlign = 'right'
+  const w = c.measureText(text).width + 28
+  const x = vertical ? 870 : 1560,
+    y = vertical ? 24 : 70
+  c.fillStyle = t.panel
+  c.strokeStyle = t.warn
+  c.lineWidth = 2
+  c.beginPath()
+  c.roundRect(x - w, y, w, 40, 12)
+  c.fill()
+  c.stroke()
+  c.fillStyle = t.warn
+  c.fillText(text, x - 14, y + 28)
+  c.restore()
+}
 export function makeRenderer(canvas: HTMLCanvasElement) {
   const vertical = canvas.width < canvas.height
   const w = vertical ? 900 : 1600,
@@ -582,7 +770,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
   }
   return (scene: Scene, index: number, time: number, thumb = false) => {
     const nodes = vertical ? portraitNodes(layouts[scene.kind]) : layouts[scene.kind]
-    if (vertical && status(scene.kind, time)) {
+    if (vertical && label(scene, time)) {
       nodes[0][3] = 522
       nodes[0][4] = 0.72
     }
@@ -590,7 +778,18 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     const edges = nodes.slice(1).map((b, i) => [nodes[Math.min(i, 1)], b])
     if (scene.kind === 'cache') edges[1] = [nodes[0], nodes[2]]
     if (scene.kind === 'miss') edges[0].reverse()
-    const key = JSON.stringify([scene.kind, scene.title, index, thumb, document.fonts.status])
+    const code = scene.code?.text.trim() ? scene.code : null
+    const box = code && !thumb ? diagramBox(vertical) : null
+    const look = theme(scene.look)
+    const key = JSON.stringify([
+      scene.kind,
+      scene.title,
+      index,
+      thumb,
+      document.fonts.status,
+      !!box,
+      scene.look,
+    ])
     if (last !== key) {
       last = key
       base.save()
@@ -598,12 +797,16 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         base.save()
         base.translate(-970, 0)
         base.scale(1.78, 1.78)
-        background(base)
+        background(base, look)
         base.restore()
-      } else background(base)
+      } else background(base, look)
       if (thumb) {
         base.translate(-40, 10)
         base.scale(1.05, 1.05)
+      }
+      if (box) {
+        base.translate(box[0], box[1])
+        base.scale(box[2], box[2])
       }
       edges.forEach(([a, b], i) => {
         base.globalAlpha = blocked && i === 1 ? 0.13 : 1
@@ -615,7 +818,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         device(base, n, thumb || vertical)
         if (vertical) {
           base.textAlign = 'center'
-          base.fillStyle = '#edf3ff'
+          base.fillStyle = look.label
           base.font = '600 37px Inter'
           if (nodes.length === 1) base.fillText(n[5], 450, 1180)
           else if (nodes.length === 4 && i >= 2) base.fillText(n[5], n[2], n[3] + 135, 300)
@@ -627,22 +830,25 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         base.save()
         base.textAlign = 'center'
         base.font = '500 29px Mono'
-        base.fillStyle = '#69ebba'
+        base.fillStyle = look.number
         base.fillText('—  ' + pad(index + 1) + '  —', 450, 97)
-        base.fillStyle = '#fafcff'
+        base.fillStyle = look.title
         base.font = '800 52px Manrope'
         const rows = lines(scene.title, 27),
-          step = Math.min(58, Math.floor((status(scene.kind, time) ? 110 : 148) / rows.length))
+          step = Math.min(
+            58 * look.titleScale,
+            Math.floor(((label(scene, time) ? 110 : 148) * look.titleScale) / rows.length),
+          )
         base.font = '800 ' + step * 0.88 + 'px Manrope'
         rows.forEach((r, i) => base.fillText(r, 450, (nodes.length ? 145 : 687) + step * i, 802))
         base.restore()
       } else if (scene.kind === 'text') {
         glow(base, 800, 435, 510, blue, 0.16)
-        base.fillStyle = '#71ebbd'
+        base.fillStyle = look.number
         base.fillRect(750, 300, 100, 7)
-        base.fillStyle = 'white'
+        base.fillStyle = look.title
         base.textAlign = 'center'
-        base.font = '700 76px Manrope'
+        base.font = '700 ' + Math.round(76 * look.titleScale) + 'px Manrope'
         const parts =
           scene.title.length > 30
             ? scene.title.replace(/^(.{12,34})\s/, '$1\n').split('\n')
@@ -651,12 +857,12 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       } else if (!thumb) {
         base.textAlign = 'left'
         base.font = '600 36px Mono'
-        base.fillStyle = '#68efbb'
+        base.fillStyle = look.number
         base.fillText(pad(index + 1), 65, 98)
-        base.fillStyle = '#64748a'
+        base.fillStyle = look.rule
         base.fillRect(135, 65, 2.5, 41)
-        base.font = '700 45px Manrope'
-        base.fillStyle = '#f6f7ff'
+        base.font = '700 ' + Math.round(45 * look.titleScale) + 'px Manrope'
+        base.fillStyle = look.title
         base.fillText(scene.title || 'Başlıksız sahne', 166, 101, nodes.length === 4 ? 860 : 1320)
       }
     }
@@ -667,24 +873,34 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     c.scale(zoom, zoom)
     c.translate(-800, -450)
     c.drawImage(frame, 0, 0, w, h)
-    if (!thumb)
+    if (box) {
+      c.save()
+      c.translate(box[0], box[1])
+      c.scale(box[2], box[2])
+    }
+    const marks = sceneMarks(scene)
+    if (!thumb && marks && edges.length) {
+      // Follow one route through stable nodes: the first edge and any edge that continues it.
+      const route = edges.filter(
+        (e, i) => i === 0 || (e[0] === edges[i - 1][1] && !(blocked && i === 1)),
+      )
+      marked(c, route, diagramState(marks, time), look)
+    } else if (!thumb)
       edges.forEach(([a, b], i) => {
         if (blocked && i === 1) return
-        if (scene.kind === 'backoff') {
-          const phase = time % 8,
-            attempt = [0, 1, 3, 7].find((n) => phase >= n && phase < n + 0.95)
-          if (attempt === undefined) return
-          link(c, a, b, (phase - attempt) * 2.1 - 1.1)
-        } else link(c, a, b, time + i * 0.24)
+        link(c, a, b, time + i * 0.24)
       })
     if (nodes.length < 2 && !thumb) {
       const x = 800 + Math.sin(time * 1.6) * 200
       glow(c, x, 405, 260, green, 0.07)
     }
+    if (box) c.restore()
     c.restore()
     if (!thumb) {
-      badge(c, scene.kind, time, w / 2, vertical ? 275 : 739)
-      subtitle(c, scene, time, vertical)
+      if (code && box) codePanel(c, code, nodes, box, time, vertical, look)
+      if (scene.sim) simTag(c, vertical, look)
+      badge(c, scene, time, w / 2, vertical ? 275 : 739, look)
+      subtitle(c, scene, time, vertical, look)
     }
   }
 }

@@ -156,7 +156,9 @@ function Rescue({
           scenes: [{ title: 'Ses kaydı', notes: '', kind: 'flow', seconds: voice.seconds }],
           cards: [],
         })
-        Object.assign(p.scenes[0], voice)
+        Object.assign(p.scenes[0], voice, {
+          marks: session.marks?.filter((m) => m.t < (seconds ?? voice.seconds)),
+        })
         const warning = checkProject(p, extra)
         if (warning) {
           fail(warning)

@@ -1,3 +1,4 @@
+import type { Mark } from './marks'
 import { uid } from './model'
 import { appendChunk, sessionLock, type Session } from './storage'
 
@@ -19,6 +20,7 @@ export function capture(
   scene: string,
   done: (take: Take) => Promise<void>,
   start: () => void,
+  marks?: () => Mark[],
 ) {
   const session: Session = { id: uid(), project, scene, started: Date.now(), mime: recorder.mimeType }
   const chunks: Blob[] = []
@@ -35,10 +37,13 @@ export function capture(
     if (!data.size) return
     const index = chunks.push(data) - 1
     if (!index) session.mime = data.type || recorder.mimeType
+    // Snapshot cues with the corresponding audio chunk. Never store titles or notes here.
+    if (marks) session.marks = marks().slice()
+    const snapshot = { ...session }
     pending = pending
       .then(async () => {
         if (index !== stored) return
-        await appendChunk(session, index, data)
+        await appendChunk(snapshot, index, data)
         stored++
       })
       .catch(() => interrupt('Geçici kayıt yazılamadı. Tarayıcıda yer açıp tekrar dene.'))

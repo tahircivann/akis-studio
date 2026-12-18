@@ -174,7 +174,7 @@ test('private text never appears in diagnostics, even across scenes and cues', a
   }
   testField(p, 'name', 'İH-LA MUR ADASI')
   testField(p.scenes[0], 'title', 'Ihlamur Adası')
-  testField(p.scenes[1], 'code', 'const api_key = "uydurma"')
+  testField(p.scenes[1], 'code', { text: 'const api_key = "uydurma"', links: [] })
   testField(p.scenes[1], 'notes', 'to\u200bken=uydurma')
   testField(p.cards[0], 'a', '{"password":"uydurma"}')
   for (const pair of [

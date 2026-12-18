@@ -5,6 +5,14 @@ import { Wave } from './wave'
 import { EditHistory } from './history'
 import { clipCues, tick, precise } from './model'
 import { CaptionPanel } from './captions'
+import { PlanPanel } from './planner'
+import { MarkPanel } from './markpanel'
+import { markKeys, markTypes, clipMarks, type Mark, type MarkType } from './marks'
+import { clipCode } from './code'
+import { CodePanel } from './codepanel'
+import { SentencePanel } from './sentence'
+import { StylePanel } from './stylepanel'
+import { meter } from './metrics'
 import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   Undo2,
@@ -40,6 +48,11 @@ import {
   Scissors,
   TriangleAlert,
   Download,
+  ListChecks,
+  Flag,
+  Code2,
+  TextSelect,
+  Palette,
 } from 'lucide-react'
 import {
   type Project,
@@ -108,6 +121,13 @@ export function Editor({
   }, [sceneKey, s.id])
   const [retry, setRetry] = useState(false)
   const [paused, pauseRecording] = useState(false)
+  const [rehearsal, rehearse] = useState<number | null>(null)
+  const [flashed, flash] = useState('')
+  useEffect(() => {
+    if (!flashed) return
+    const id = setTimeout(() => flash(''), 700)
+    return () => clearTimeout(id)
+  }, [flashed])
   const [rec, recording] = useState<number | null>(null),
     [busy, wait] = useState(false),
     [err, fail] = useState(''),
@@ -118,7 +138,9 @@ export function Editor({
   const context = useRef<AudioContext | null>(null),
     recorder = useRef<MediaRecorder | null>(null),
     timer = useRef(0),
-    drag = useRef(-1)
+    drag = useRef(-1),
+    recTime = useRef(0),
+    recMarks = useRef<Mark[]>([])
   const locked = rec !== null || busy
   const disabled = playing || locked
   const warn = useMemo(() => checkProject(p, settings.extra), [p, settings.extra])
@@ -176,18 +198,24 @@ export function Editor({
     seek(point)
     change({ ...p, scenes })
   }
-  function patch(changes: Partial<Scene>) {
+  function patch(changes: Partial<Scene>, group = '') {
     if ('voice' in changes) changes.cues = []
-    else if (('seconds' in changes || 'trim' in changes) && s.cues)
-      changes.cues = clipCues(
-        s.cues,
-        (changes.trim ?? s.trim ?? 0) - (s.trim ?? 0),
-        changes.seconds ?? s.seconds,
-      )
+    else if ('seconds' in changes || 'trim' in changes) {
+      const shift = (changes.trim ?? s.trim ?? 0) - (s.trim ?? 0),
+        length = changes.seconds ?? s.seconds
+      if (s.cues) changes.cues = clipCues(s.cues, shift, length)
+      if (s.marks) changes.marks = clipMarks(s.marks, shift, length)
+      if (s.code) changes.code = clipCode(s.code, shift, length)
+    }
     const scenes = ss.map((scene, i) => (i === index ? { ...scene, ...changes } : scene))
     change(
       { ...p, scenes },
-      changes.title !== undefined ? s.id + 'title' : changes.notes !== undefined ? s.id + 'notes' : '',
+      group ||
+        (changes.title !== undefined
+          ? s.id + 'title'
+          : changes.notes !== undefined
+            ? s.id + 'notes'
+            : ''),
     )
     if (changes.seconds !== undefined) seek(start)
   }
@@ -209,7 +237,7 @@ export function Editor({
     )
     update(scenes, index + 1)
   }
-  async function toggle(silent = mute, from = pos, single = false) {
+  async function toggle(silent = mute, from = pos, until = total, single = false) {
     if (playing && silent === mute) {
       stop()
       return
@@ -228,7 +256,7 @@ export function Editor({
     const ctx = (context.current = new AudioContext())
     try {
       await ctx.resume()
-      const end = single ? start + s.seconds : total
+      const end = single ? start + s.seconds : until
       const epoch = silent
         ? ctx.currentTime
         : await playVoices(ctx, single ? [s] : ss, single ? 0 : from)
@@ -247,8 +275,43 @@ export function Editor({
       }
     }
   }
+  // Play only the opening once the plan panel has swapped it in.
+  useEffect(() => {
+    if (rehearsal === null) return
+    rehearse(null)
+    const i = Math.max(
+      0,
+      ss.findIndex((x) => x.part === 'opening'),
+    )
+    const from = sceneStart(i)
+    toggle(mute, from, Math.min(total, from + rehearsal))
+  }, [rehearsal])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      const type = markKeys[e.key]
+      if (
+        type &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        (rec !== null || playing) &&
+        !(e.target as HTMLElement)?.closest('input,textarea,select')
+      ) {
+        e.preventDefault()
+        if (rec !== null) {
+          if (paused || recMarks.current.length >= 500 || e.repeat) return
+          const t = tick(recTime.current)
+          recMarks.current.push({ id: uid().slice(0, 8), type, t })
+          flash(type)
+        } else if (offset < s.seconds - 0.05) {
+          patch(
+            { marks: [...(s.marks ?? []), { id: uid().slice(0, 8), type, t: tick(offset) }] },
+            s.id + 'marks',
+          )
+          flash(type)
+        }
+        return
+      }
       if (
         (e.metaKey || e.ctrlKey) &&
         ['z', 'y'].includes(e.key.toLowerCase()) &&
@@ -281,7 +344,15 @@ export function Editor({
     fail('')
     try {
       const voice = await prepareVoice(file)
-      const scenes = ss.map((scene, i) => (i === index ? { ...scene, ...voice, cues: [] } : scene))
+      const marks = take && recMarks.current.length ? recMarks.current : s.marks
+      const next = {
+        ...s,
+        ...voice,
+        cues: [],
+        marks: marks?.filter((m) => m.t < voice.seconds),
+        code: s.code ? clipCode(s.code, 0, voice.seconds) : undefined,
+      }
+      const scenes = ss.map((scene, i) => (i === index ? next : scene))
       await commitVoice({ ...p, scenes }, take?.session.id).catch(() => {
         throw Error('Ses kaydedilemedi. Tarayıcıda yer açıp yeniden dene.')
       })
@@ -311,6 +382,7 @@ export function Editor({
   }
   async function record() {
     setRetry(false)
+    if (s.voice) meter.retake()
     fail('')
     wait(true)
     let stream: MediaStream | undefined
@@ -334,6 +406,8 @@ export function Editor({
         () => {
           wait(false)
           seek(start)
+          recMarks.current = []
+          recTime.current = 0
           recording(0)
           pauseRecording(false)
           let prev = performance.now(),
@@ -342,10 +416,12 @@ export function Editor({
             const now = performance.now()
             if (r.state === 'recording') elapsed += (now - prev) / 1000
             prev = now
+            recTime.current = elapsed
             recording(elapsed)
             if (elapsed >= 599 && r.state === 'recording') r.stop()
           }, 80)
         },
+        () => recMarks.current,
       )
     } catch {
       stopTracks(stream)
@@ -424,6 +500,26 @@ export function Editor({
           </span>
         </div>
         <button
+          disabled={locked}
+          onClick={() => {
+            stop()
+            show('plan')
+          }}
+        >
+          <ListChecks />
+          Sahne planı
+        </button>
+        <button
+          disabled={locked}
+          onClick={() => {
+            stop()
+            show('style')
+          }}
+        >
+          <Palette />
+          Stil
+        </button>
+        <button
           disabled={locked || !!warn}
           onClick={() => {
             stop()
@@ -472,7 +568,14 @@ export function Editor({
       <div className="workspace">
         <section className="panel preview" ref={player}>
           <div className={'screen' + (vertical ? ' portrait' : '')} onClick={() => toggle()}>
-            <Art key={String(vertical)} vertical={vertical} scene={s} index={index} t={rec ?? offset} />
+            <Art
+              key={String(vertical)}
+              vertical={vertical}
+              scene={{ ...s, look: s.theme ?? p.theme }}
+              index={index}
+              t={rec ?? offset}
+            />
+            {flashed && <span className="markFlash">{markTypes[flashed as MarkType]}</span>}
             {rec !== null && (
               <span className="recording">
                 {paused ? <Pause /> : <i />}
@@ -665,16 +768,6 @@ export function Editor({
                 </div>
               </>
             )}
-            {s.code !== undefined && (
-              <label>
-                Kod
-                <textarea
-                  value={s.code}
-                  onChange={(e) => patch({ code: e.target.value })}
-                  maxLength={20000}
-                />
-              </label>
-            )}
             <div className="notes">
               <div className="row">
                 <label htmlFor="notlar">Konuşma notları</label>
@@ -706,7 +799,7 @@ export function Editor({
                     if (playing) stop()
                     else {
                       muteAudio(false)
-                      toggle(false, start, true)
+                      toggle(false, start, total, true)
                     }
                   }}
                 >
@@ -805,6 +898,33 @@ export function Editor({
             <i />
             <button
               className="add captionsBtn"
+              title="Cümle düzelt"
+              disabled={disabled || !!warn}
+              onClick={() => show('sentence')}
+            >
+              <TextSelect />
+              <span>Cümle</span>
+            </button>
+            <button
+              className="add captionsBtn"
+              title="Kod"
+              disabled={disabled}
+              onClick={() => show('code')}
+            >
+              <Code2 />
+              <span>Kod</span>
+            </button>
+            <button
+              className="add captionsBtn"
+              title="İşaretler"
+              disabled={disabled}
+              onClick={() => show('marks')}
+            >
+              <Flag />
+              <span>İşaretler</span>
+            </button>
+            <button
+              className="add captionsBtn"
               title="Altyazılar"
               disabled={disabled}
               onClick={() => show('captions')}
@@ -885,7 +1005,7 @@ export function Editor({
               onClick={() => jump(sceneStart(i))}
             >
               <div className="thumb">
-                <Art scene={item} index={i} thumb />
+                <Art scene={{ ...item, look: item.theme ?? p.theme }} index={i} thumb />
                 <span className="badge">{pad(i + 1)}</span>
                 <span className="duration">
                   {item.voice && <Mic />}
@@ -913,6 +1033,70 @@ export function Editor({
             )
           }
           apply={(cues) => patch({ cues })}
+        />
+      )}
+      {dialog === 'style' && (
+        <StylePanel
+          p={p}
+          index={index}
+          offset={offset}
+          close={close}
+          change={(next) => change(next)}
+          go={(i) => {
+            close()
+            jump(sceneStart(i))
+          }}
+        />
+      )}
+      {dialog === 'sentence' && (
+        <SentencePanel
+          projectId={p.id}
+          scenes={ss}
+          index={index}
+          extra={settings.extra}
+          close={close}
+          rescue={(take) => {
+            close()
+            rescue(take)
+          }}
+          editText={(cues) => patch({ cues })}
+          apply={async (scenes, at, session) => {
+            await commitVoice({ ...p, scenes }, session)
+            history.push({ project: p, pos })
+            seek(duration(scenes.slice(0, at)))
+          }}
+        />
+      )}
+      {dialog === 'code' && (
+        <CodePanel
+          scene={s}
+          offset={offset}
+          vertical={vertical}
+          extra={settings.extra}
+          close={close}
+          seek={(t) => jump(start + t)}
+          apply={(code, group) => patch({ code }, group || s.id + 'codeset')}
+        />
+      )}
+      {dialog === 'marks' && (
+        <MarkPanel
+          scene={s}
+          offset={offset}
+          close={close}
+          seek={(t) => jump(start + t)}
+          apply={(marks, group) => patch({ marks }, group || s.id + 'marks')}
+        />
+      )}
+      {dialog === 'plan' && (
+        <PlanPanel
+          p={p}
+          settings={settings}
+          close={close}
+          rehearse={rehearse}
+          change={(next, group) => {
+            if (next.scenes !== ss) seek(0)
+            change(next, group)
+          }}
         />
       )}
       {dialog === 'delete' && (

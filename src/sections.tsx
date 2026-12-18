@@ -18,6 +18,7 @@ import {
   Layers,
   GraduationCap,
   Pencil,
+  Timer,
 } from 'lucide-react'
 import {
   type Project,
@@ -35,12 +36,17 @@ import {
   chapters,
   subtitles,
   precise,
+  styled,
 } from './model'
 import { backup, download, restore } from './storage'
 import { makeRenderer } from './render'
 import { used, generate, lastUsage } from './generate'
 import { encode } from './media'
 import { Dialog, Confirm, Select, Art, Consent } from './ui'
+import { planFromQuestion, planScenes, roles } from './plan'
+import { pilots } from './pilots'
+import { meter } from './metrics'
+import { MeasurePanel } from './measure'
 export type Settings = { extra: string; model: string; budget: number }
 type Close = { close: () => void }
 const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname)
@@ -134,21 +140,51 @@ export function NewProject({
   const [name, setName] = useState(''),
     [note, setNote] = useState(''),
     [type, setType] = useState('notes'),
-    [topic, setTopic] = useState(demoName)
+    [topic, setTopic] = useState(demoName),
+    [audience, setAudience] = useState(''),
+    [pilot, setPilot] = useState(Object.keys(pilots)[0])
   const [brief, compact] = useState(true)
   const [ok, approve] = useState(false),
     [busy, setBusy] = useState(false),
     [error, fail] = useState('')
   const abort = useRef(new AbortController())
   useEffect(() => () => abort.current.abort(), [])
-  const title = type === 'lesson' ? name.trim() || topic : name.trim()
+  const title =
+    type === 'lesson' ? name.trim() || topic : type === 'pilot' ? name.trim() || pilot : name.trim()
   const text = type === 'notes' || type === 'ai' ? note.trim() : ''
-  const warning = riskAcross([title, ...text.split(/\r?\n/)], settings.extra)
+  const warning = riskAcross(
+    [title, type === 'question' ? audience : '', ...text.split(/\r?\n/)],
+    settings.extra,
+  )
   const create = async () => {
     setBusy(true)
     fail('')
     try {
       let story: Story
+      if (type === 'pilot') {
+        const p = pilots[pilot]()
+        if (name.trim()) p.name = name.trim()
+        const warning = checkProject(p, settings.extra)
+        if (warning) throw Error(warning)
+        open(p)
+        return
+      }
+      if (type === 'question') {
+        const plan = planFromQuestion(title, audience)
+        const p = makeProject(title.slice(0, 64), {
+          scenes: [],
+          cards: plan.cards.map((c) => ({
+            q: title + ' · ' + roles[c.role] + '?',
+            a: c.note.slice(0, 1500),
+          })),
+        })
+        p.plan = plan
+        p.scenes = planScenes(plan)
+        const err = checkProject(p, settings.extra)
+        if (err) throw Error(err)
+        open(p)
+        return
+      }
       if (type === 'ai')
         story = await generate(
           title,
@@ -209,6 +245,8 @@ export function NewProject({
             }}
             options={{
               notes: 'Günlük notlarımdan oluştur',
+              question: 'Teknik sorudan sahne planı',
+              pilot: 'Pilot ders · ölçüm için',
               lesson: 'Hazır konu seç',
               blank: 'Boş proje',
               ...(isLocal ? { ai: 'Ollama ile taslak oluştur' } : {}),
@@ -236,11 +274,34 @@ export function NewProject({
             />
           </label>
         )}
+        {type === 'pilot' && (
+          <label>
+            Pilot ders
+            <Select
+              label="Pilot ders"
+              value={pilot}
+              onChange={setPilot}
+              options={Object.fromEntries(Object.keys(pilots).map((k) => [k, k]))}
+            />
+          </label>
+        )}
+        {type === 'question' && (
+          <p>
+            Soru beş karta ve iki açılışa dönüşür: gözlem, neden, çalışır örnek, bedel ve son karar.
+            Model gerekmez.
+          </p>
+        )}
         <label>
-          Proje adı
+          {type === 'question' ? 'Teknik soru' : 'Proje adı'}
           <input
-            maxLength={64}
-            placeholder={type === 'lesson' ? topic : 'Örn. API tasarımında idempotency'}
+            maxLength={type === 'question' ? 200 : 64}
+            placeholder={
+              type === 'lesson'
+                ? topic
+                : type === 'question'
+                  ? 'Bir kez tıkladım, neden iki sipariş oluştu?'
+                  : 'Örn. API tasarımında idempotency'
+            }
             value={name}
             onChange={(e) => {
               setName(e.target.value)
@@ -248,6 +309,17 @@ export function NewProject({
             }}
           />
         </label>
+        {type === 'question' && (
+          <label>
+            Hedef izleyici
+            <input
+              maxLength={120}
+              placeholder="Backend geliştiricileri"
+              value={audience}
+              onChange={(e) => setAudience(e.target.value)}
+            />
+          </label>
+        )}
         {(type === 'notes' || type === 'ai') && (
           <>
             <label>
@@ -327,12 +399,17 @@ export function Projects({
 }) {
   const file = useRef<HTMLInputElement>(null)
   const [deleting, set] = useState<Project | null>(null),
-    [error, fail] = useState('')
+    [error, fail] = useState(''),
+    [measuring, measure] = useState(false)
   return (
     <>
       <div className="pageHead">
         <h1>Projelerim</h1>
         <span className="grow" />
+        <button onClick={() => measure(true)}>
+          <Timer />
+          Ölçümler
+        </button>
         <button onClick={() => file.current?.click()}>
           <Upload />
           Yedek aç
@@ -370,7 +447,7 @@ export function Projects({
         {projects.map((p) => (
           <article key={p.id} className="panel">
             <button className="entry" onClick={() => open(p)}>
-              <Art scene={p.scenes[0]} index={0} thumb />
+              <Art scene={{ ...p.scenes[0], look: p.scenes[0].theme ?? p.theme }} index={0} thumb />
               <h2>{p.name}</h2>
             </button>
             <div className="row">
@@ -405,6 +482,7 @@ export function Projects({
           <FolderOpen /> İlk projeni oluştur veya yedeğini aç.
         </div>
       )}
+      {measuring && <MeasurePanel close={() => measure(false)} />}
       {deleting && (
         <Confirm
           title="Projeyi sil"
@@ -597,7 +675,7 @@ export function ExportPanel({
   const scenes = vertical ? project.scenes.filter((s) => ids.includes(s.id)) : project.scenes
   const p = { ...project, scenes, name: project.name + (vertical ? ' - Shorts' : '') }
   const captions = scenes.some((s) => s.cues?.length)
-  const outputScenes = burn ? scenes : scenes.map((s) => ({ ...s, cues: undefined }))
+  const outputScenes = styled(project, burn ? scenes : scenes.map((s) => ({ ...s, cues: undefined })))
   const files = captions ? (
     <div className="pair">
       {['SRT', 'VTT'].map((f) => (
@@ -650,6 +728,7 @@ export function ExportPanel({
     (seconds > 900 ? 'Tek seferde en fazla 15 dakika dışa aktarılabilir.' : '')
   async function run() {
     const abort = (controller.current = new AbortController())
+    const begin = performance.now()
     set(0)
     fail('')
     try {
@@ -670,6 +749,7 @@ export function ExportPanel({
         file,
       )
       abort.signal.throwIfAborted()
+      meter.render(performance.now() - begin)
       ready(URL.createObjectURL(blob))
     } catch (e) {
       if (!abort.signal.aborted && (e as Error).name !== 'AbortError')

@@ -1,5 +1,9 @@
 import { type Project, checkProject, cueSchema, storySchema, makeProject } from './model.ts'
 import { z } from 'zod'
+import { planSchema } from './plan.ts'
+import { markSchema, type Mark } from './marks.ts'
+import { codeSchema } from './code.ts'
+import { themeIds, type ThemeId } from './theme.ts'
 import { zipSync, unzipSync, strFromU8, strToU8, type Zippable } from 'fflate'
 const database = new Promise<IDBDatabase>((resolve, reject) => {
   const r = indexedDB.open('akis-studio', 2)
@@ -31,7 +35,14 @@ export function save(p: Project, extra: string) {
   return run((s) => s.put(p))
 }
 export const erase = (id: string) => run((s) => s.delete(id))
-export type Session = { id: string; project: string; scene: string; started: number; mime: string }
+export type Session = {
+  id: string
+  project: string
+  scene: string
+  started: number
+  mime: string
+  marks?: Mark[]
+}
 const range = (id: string) => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER])
 
 async function recordingTx<T>(
@@ -57,6 +68,7 @@ async function recordingTx<T>(
 export function appendChunk(session: Session, index: number, data: Blob) {
   return recordingTx('readwrite', (tx) => {
     if (index === 0) tx.objectStore('sessions').add(session)
+    else if (session.marks?.length) tx.objectStore('sessions').put(session)
     tx.objectStore('chunks').add({ session: session.id, index, data })
     return () => undefined
   })
@@ -130,11 +142,15 @@ const schema = storySchema.extend({
     .array(
       storySchema.shape.scenes.element.extend({
         seconds: z.number().min(0.1).max(600).multipleOf(0.1),
-        code: z.string().max(20000).optional(),
         cues: z.array(cueSchema).max(1000).optional(),
         voice: z.string().max(120).optional(),
         trim: z.number().min(0).max(600).optional(),
         gain: z.number().min(0).max(2).optional(),
+        part: z.literal('opening').optional(),
+        marks: z.array(markSchema).max(500).optional(),
+        code: codeSchema.optional(),
+        sim: z.boolean().optional(),
+        theme: z.enum(themeIds as [ThemeId, ...ThemeId[]]).optional(),
       }),
     )
     .min(1)
@@ -148,6 +164,8 @@ const schema = storySchema.extend({
       }),
     )
     .max(25),
+  plan: planSchema.optional(),
+  theme: z.enum(themeIds as [ThemeId, ...ThemeId[]]).optional(),
 })
 export async function restore(file: File) {
   if (file.size > 300e6) throw Error('Dosya 300 MB sınırını aşıyor.')
@@ -158,8 +176,16 @@ export async function restore(file: File) {
   const p = schema.parse(JSON.parse(strFromU8(files['project.json'])))
   const result = makeProject(p.name, p)
   result.cards = p.cards
+  result.plan = p.plan
+  result.theme = p.theme
   result.scenes.forEach((s, i) => {
-    const { voice, trim, gain } = p.scenes[i]
+    const { voice, trim, gain, part, marks } = p.scenes[i]
+    if (marks?.some((m) => m.t >= s.seconds)) throw Error('İşaret zamanları geçersiz.')
+    s.marks = marks
+    s.code = p.scenes[i].code
+    s.theme = p.scenes[i].theme
+    s.sim = p.scenes[i].sim
+    if (part) s.part = part
     const cues = p.scenes[i].cues
     if (cues?.some((c, i) => c.to > s.seconds || (i > 0 && c.from < cues[i - 1].to)))
       throw Error('Altyazı zamanları geçersiz.')

@@ -14,6 +14,7 @@ import {
   ExportPanel,
   type Settings as Preferences,
 } from './sections'
+import { preferredTheme } from './stylepanel'
 import './style.css'
 
 const tabs = [
@@ -112,7 +113,7 @@ function App() {
     open(next)
   }
   function open(p: Project) {
-    if (!projects.includes(p)) change(p)
+    if (!projects.includes(p)) change(p.theme ? p : { ...p, theme: preferredTheme() })
     select(p)
     set('')
     go(0)

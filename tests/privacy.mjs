@@ -105,7 +105,15 @@ try {
   const project = {
     name: 'Örnek',
     cards: [],
-    scenes: [{ title: 'Test', kind: 'text', notes: '', seconds: 2, code: privateName }],
+    scenes: [
+      {
+        title: 'Test',
+        kind: 'text',
+        notes: '',
+        seconds: 2,
+        code: { lang: 'ts', text: privateName, links: [], zoom: true, first: 0, layout: 'stack' },
+      },
+    ],
   }
   const bytes = zipSync({ 'project.json': strToU8(JSON.stringify(project)) }, { level: 0 })
   await page
@@ -124,6 +132,40 @@ try {
   await page.reload()
   await saved()
   assert.equal(await notes.inputValue(), 'Düzeltilmiş metin')
+  await title('Kod')
+  await page.locator('dialog textarea').fill(privateName)
+  await page.getByText(/Bu metin kaydedilmedi/).waitFor()
+  await page.keyboard.press('Escape')
+  await title('Altyazılar')
+  await page.locator('.terms summary').click()
+  await page.locator('.terms input[type=checkbox]').first().check()
+  await page.getByLabel('Duyulan').first().fill(privateName)
+  await page.getByText(/Sözlük kaydedilmedi/).waitFor()
+  assert.doesNotMatch(await page.evaluate(() => localStorage.getItem('akis-terms') || ''), /Ihlamur/)
+  await page.keyboard.press('Escape')
+  await click('Yeni proje')
+  await page.locator('dialog select').selectOption('question')
+  await page.getByLabel('Teknik soru', { exact: true }).fill('Neden iki sipariş oluştu?')
+  await page.getByLabel('Hedef izleyici').fill(privateName)
+  assert.ok(await btn('Proje oluştur').isDisabled())
+  await page.getByLabel('Hedef izleyici').fill('Geliştiriciler')
+  await click('Proje oluştur')
+  await saved()
+  await click('Sahne planı')
+  await page.getByLabel('Kaynak', { exact: true }).first().fill('https://example.org/?token=uydurma')
+  await page.locator('dialog [role=alert]').waitFor()
+  assert.ok(await btn('Yerel modelden not taslağı iste').isDisabled())
+  assert.doesNotMatch(JSON.stringify(await projects()), /Ihlamur|uydurma/)
+  await page.getByLabel('Kaynak', { exact: true }).first().fill('https://example.org/docs')
+  await page.locator('dialog [role=alert]').waitFor({ state: 'hidden' })
+  await page.keyboard.press('Escape')
+  await saved()
+  await click('Yeni proje')
+  await page.locator('dialog select').first().selectOption('pilot')
+  await click('Proje oluştur')
+  await saved()
+  assert.ok((await projects()).some((p) => p.plan && p.scenes.some((s) => s.code)))
+  console.log('Pilot, glossary, code and plan privacy passed')
   assert.doesNotMatch(logs.join(' '), /Ihlamur|uydurma/)
   assert.deepEqual(requests, [])
   assert.deepEqual(downloads, [])
