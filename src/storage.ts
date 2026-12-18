@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { planSchema } from './plan.ts'
 import { markSchema, type Mark } from './marks.ts'
 import { codeSchema } from './code.ts'
+import { diagramSchema } from './diagram.ts'
 import { themeIds, type ThemeId } from './theme.ts'
 import { zipSync, unzipSync, strFromU8, strToU8, type Zippable } from 'fflate'
 const database = new Promise<IDBDatabase>((resolve, reject) => {
@@ -166,6 +167,7 @@ const schema = storySchema.extend({
         part: z.literal('opening').optional(),
         marks: z.array(markSchema).max(500).optional(),
         code: codeSchema.optional(),
+        diagram: diagramSchema.optional(),
         sim: z.boolean().optional(),
         theme: z.enum(themeIds as [ThemeId, ...ThemeId[]]).optional(),
       }),
@@ -207,6 +209,7 @@ export async function restore(file: File) {
     if (marks?.some((m) => m.t >= s.seconds)) throw Error('İşaret zamanları geçersiz.')
     s.marks = marks
     s.code = p.scenes[i].code
+    s.diagram = p.scenes[i].diagram
     s.theme = p.scenes[i].theme
     s.sim = p.scenes[i].sim
     if (part) s.part = part

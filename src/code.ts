@@ -6,7 +6,7 @@ export type Lang = keyof typeof languages
 export const codeLinkSchema = z.object({
   id: z.string().min(1).max(40),
   line: z.number().int().min(0).max(399),
-  node: z.number().int().min(0).max(3),
+  node: z.number().int().min(0).max(39),
   t: z.number().min(0).max(600),
   // The line text at link time, to notice when the code changes under the link.
   text: z.string().max(400),

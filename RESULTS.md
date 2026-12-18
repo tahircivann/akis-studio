@@ -115,6 +115,13 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - **S10 · Stil ve okunurluk:** Tüm sahnelere uygulama ve sahneye özel stil çalıştı. 72 karelik parmak izi karşılaştırması `npm run test:frames` ile eşleşti.
 - **S11 · Pilot dersler:** Üç pilot ders 180–300 saniye aralığındadır. Bu aralık birim testiyle denetlenir. Örnek veri içeren sahnelerde "SİMÜLASYON · örnek veri" etiketi görünür. Ölçüm paneli oturumu başlattı, tıklamaları saydı ve Markdown raporu indirdi. **Henüz ölçülmedi:** Üretim süresindeki %30 hedefi ve beş izleyiciden dördünün anlaması insanlarla yapılacak oturumlar gerektirir. Bu sonuçlar uydurulmadı. Rapor her satırda örneklem sayısını gösterir ve n < 5 iken "örneklem yetersiz" yazar.
 
+## S21 · Veriyle tanımlanan sahne şeması
+
+- 17 sahne türü artık `src/diagram.ts` içindeki şemanın hazır ayarı. Renderer düğüm yerleşimini koddan değil, bu tanımdan okuyor. Geçişten sonra `npm run test:frames` 72 karede önceki parmak izleriyle eşleşti.
+- Şema zod ile doğrulanıyor: en çok 40 düğüm, 80 bağlantı, 32 karakterlik etiket. Aynı kimlik, olmayan düğüme giden ve kendine dönen bağlantı reddediliyor. Proje kontrolü geçersiz diyagramı kaydetmiyor ve etiketleri gizlilik denetiminden geçiriyor. Yedekte şema sürümü (`v: 1`) saklanıyor. Diyagramı olmayan eski yedekler değişmeden açılıyor.
+- Tarayıcıda: geçersiz JSON ve olmayan düğüme giden bağlantı hata mesajıyla reddedildi. 6 düğümlü özel diyagram 16:9 ve 9:16'da çizildi, sayfa yenilendikten sonra korundu. "Hazır ayara dön" 3 düğümlü hazır ayarı geri getirdi.
+- Bilinen sınır: kesik bağlantı (`blocked`) hareketli paketi gizliyor, ama sabit çizgi soluk değil. Bu, açık devre ve kota hazır ayarlarında da önceden böyleydi. Kareleri değiştirmemek için korundu.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.
