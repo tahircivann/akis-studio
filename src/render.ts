@@ -3,6 +3,7 @@
 import { OrthographicCamera, Vector3, Object3D, CatmullRomCurve3, Vector2, Color } from 'three'
 import { pad, type Scene, type Kind } from './model.ts'
 import { backoffMarks, diagramState, type DiagramState, type Mark } from './marks.ts'
+import { type Theme, theme } from './theme.ts'
 import { type Code, type Token, activeLink, codeLines, tokenize, windowFor, limits } from './code.ts'
 type C = CanvasRenderingContext2D
 type P = [number, number]
@@ -438,11 +439,11 @@ function link(c: C, a: Node, b: Node, t: number, still = false) {
     circle(c, v.x, v.y, 6, '#ffffff')
   }
 }
-function background(c: C) {
-  c.fillStyle = '#080d1a'
+function background(c: C, t: Theme) {
+  c.fillStyle = t.bg
   c.fillRect(0, 0, 1600, 900)
-  glow(c, 800, 395, 870, '#263465', 0.45)
-  glow(c, 360, 560, 550, '#0a3767', 0.23)
+  glow(c, 800, 395, 870, t.glowA, 0.45)
+  glow(c, 360, 560, 550, t.glowB, 0.23)
   const center = new Vector2(800, 490)
   for (let i = -26; i <= 26; i++)
     for (const d of [-1, 1]) {
@@ -453,17 +454,17 @@ function background(c: C) {
           [0, y - d * 390],
           [1600, y + d * 390],
         ],
-        '#718bd81b',
+        t.grid,
         1.3,
       )
       for (let j = -7; j <= 7; j++) {
         const x = center.x + j * 116.92 + (i % 2) * 58.46
-        circle(c, x, y + d * (x - 800) * 0.4875, 1.6, '#8eaeed39')
+        circle(c, x, y + d * (x - 800) * 0.4875, 1.6, t.dots)
       }
     }
   const vignette = c.createRadialGradient(800, 470, 180, 800, 470, 936)
-  vignette.addColorStop(0, '#05091300')
-  vignette.addColorStop(1, '#060915c9')
+  vignette.addColorStop(0, t.vignette + '00')
+  vignette.addColorStop(1, t.vignette + 'c9')
   c.fillStyle = vignette
   c.fillRect(0, 0, 1600, 900)
 }
@@ -484,7 +485,7 @@ function status(kind: Kind, t: number) {
       return ''
   }
 }
-function lines(text: string, limit: number) {
+export function lines(text: string, limit: number) {
   const parts: string[] = []
   for (const word of text.trim().split(/\s+/)) {
     if (parts.length && parts.at(-1)!.length + word.length + 1 <= limit)
@@ -493,29 +494,35 @@ function lines(text: string, limit: number) {
   }
   return parts
 }
-function subtitle(c: C, scene: Scene, time: number, portrait: boolean) {
+export function captionRows(text: string, portrait: boolean, scale = 1) {
+  const rows = lines(text, Math.floor((portrait ? 33 : 72) / scale))
+  const h = portrait
+    ? Math.min(Math.round(49 * scale), Math.floor((196 * scale) / rows.length))
+    : Math.min(Math.round(38 * scale), Math.floor((86 * scale) / rows.length))
+  return { rows, h, top: (portrait ? 1508 : 890) - h * rows.length - 14 }
+}
+function subtitle(c: C, scene: Scene, time: number, portrait: boolean, t: Theme) {
   const cue = scene.cues?.find((u) => time >= u.from && time < u.to)
   if (!cue) return
   const x = portrait ? 450 : 800,
     w = portrait ? 780 : 1490
-  const rows = lines(cue.text, portrait ? 33 : 72)
-  const h = portrait
-    ? Math.min(49, Math.floor(196 / rows.length))
-    : Math.min(38, Math.floor(86 / rows.length))
+  const { rows, h } = captionRows(cue.text, portrait, t.captionScale)
   const y = (portrait ? 1508 : 890) - h * rows.length - 14
   c.save()
-  c.fillStyle = '#030713ed'
+  c.fillStyle = t.captionBg + 'ed'
   c.beginPath()
   c.roundRect(x - w / 2, y, w, h * rows.length + 12, 14)
   c.fill()
   c.font = '600 ' + Math.floor(h * 0.8) + 'px Inter'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
-  c.fillStyle = '#fff'
+  c.fillStyle = t.captionText
   rows.forEach((v, i) => c.fillText(v, x, y + 6 + h * (i + 0.5), w - 35))
   c.restore()
 }
-const toneColor = { idle: blue, busy: blue, fail: red, ok: green }
+const toneColor = (t: Theme) => ({ idle: t.info, busy: t.info, fail: t.fail, ok: t.ok })
+// Success and failure also differ by a symbol, not only by colour.
+const toneMark = { idle: '', busy: '… ', fail: '✕ ', ok: '✓ ' }
 // Scenes with narrator marks, and the backoff example, follow the marks instead of a loop.
 export function sceneMarks(scene: Scene): Mark[] | null {
   return scene.marks?.length ? scene.marks : scene.kind === 'backoff' ? backoffMarks() : null
@@ -524,18 +531,20 @@ function label(scene: Scene, time: number) {
   const marks = sceneMarks(scene)
   return marks ? diagramState(marks, time).label : status(scene.kind, time)
 }
-function badge(c: C, scene: Scene, time: number, x: number, y: number) {
+function badge(c: C, scene: Scene, time: number, x: number, y: number, t: Theme) {
   const kind = scene.kind,
     marks = sceneMarks(scene)
   const state = marks && diagramState(marks, time)
-  const text = state ? state.label : status(kind, time)
-  if (!text) return
-  const color = state ? toneColor[state.tone] : kind === 'open' || kind === 'throttled' ? red : green
+  const failed = kind === 'open' || kind === 'throttled'
+  const raw = state ? state.label : status(kind, time)
+  if (!raw) return
+  const text = (state ? toneMark[state.tone] : failed ? toneMark.fail : toneMark.ok) + raw
+  const color = state ? toneColor(t)[state.tone] : failed ? t.fail : t.ok
   c.save()
   c.font = '600 29px Inter'
   c.textAlign = 'center'
   const w = c.measureText(text).width + 62
-  c.fillStyle = '#0c1527'
+  c.fillStyle = t.panel
   c.strokeStyle = color
   c.lineWidth = 2
   c.beginPath()
@@ -570,10 +579,10 @@ function portraitNodes(nodes: Node[]): Node[] {
     return [type, color, x, y, scale, label]
   })
 }
-function marked(c: C, route: Node[][], st: DiagramState) {
+function marked(c: C, route: Node[][], st: DiagramState, t: Theme) {
   const n = route.length
   const at = st.pulse === null ? -1 : Math.min(n - 1, Math.floor(st.pulse * n))
-  const color = toneColor[st.tone]
+  const color = toneColor(t)[st.tone]
   route.forEach(([a, b], i) => {
     const active =
       i === at || (st.pulse === null && st.tone === 'ok') || (st.tone === 'fail' && i === n - 1)
@@ -640,7 +649,15 @@ const tokenColor: Record<Token['kind'], string> = {
 }
 export const sequenceLead = 1.5
 export const nodeLabels = (kind: Kind) => layouts[kind].map((n) => n[5])
-function codePanel(c: C, code: Code, nodes: Node[], box: Box, time: number, vertical: boolean) {
+function codePanel(
+  c: C,
+  code: Code,
+  nodes: Node[],
+  box: Box,
+  time: number,
+  vertical: boolean,
+  t: Theme,
+) {
   const link = activeLink(code, time)
   // Sequence mode: the code fills the frame first, then the diagram shows the linked node.
   const sequence = code.layout === 'sequence'
@@ -679,7 +696,7 @@ function codePanel(c: C, code: Code, nodes: Node[], box: Box, time: number, vert
         c.fillStyle = blue
         c.fillRect(r.x + 4, y - r.row / 2, 6, r.row)
       }
-      c.fillStyle = '#5d6a84'
+      c.fillStyle = t.muted
       c.textAlign = 'right'
       c.fillText(String(i + 1), r.x + gutter - 8, y)
       c.textAlign = 'left'
@@ -743,7 +760,16 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     if (scene.kind === 'miss') edges[0].reverse()
     const code = scene.code?.text.trim() ? scene.code : null
     const box = code && !thumb ? diagramBox(vertical) : null
-    const key = JSON.stringify([scene.kind, scene.title, index, thumb, document.fonts.status, !!box])
+    const look = theme(scene.look)
+    const key = JSON.stringify([
+      scene.kind,
+      scene.title,
+      index,
+      thumb,
+      document.fonts.status,
+      !!box,
+      scene.look,
+    ])
     if (last !== key) {
       last = key
       base.save()
@@ -751,9 +777,9 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         base.save()
         base.translate(-970, 0)
         base.scale(1.78, 1.78)
-        background(base)
+        background(base, look)
         base.restore()
-      } else background(base)
+      } else background(base, look)
       if (thumb) {
         base.translate(-40, 10)
         base.scale(1.05, 1.05)
@@ -772,7 +798,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         device(base, n, thumb || vertical)
         if (vertical) {
           base.textAlign = 'center'
-          base.fillStyle = '#edf3ff'
+          base.fillStyle = look.label
           base.font = '600 37px Inter'
           if (nodes.length === 1) base.fillText(n[5], 450, 1180)
           else if (nodes.length === 4 && i >= 2) base.fillText(n[5], n[2], n[3] + 135, 300)
@@ -784,22 +810,25 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         base.save()
         base.textAlign = 'center'
         base.font = '500 29px Mono'
-        base.fillStyle = '#69ebba'
+        base.fillStyle = look.number
         base.fillText('—  ' + pad(index + 1) + '  —', 450, 97)
-        base.fillStyle = '#fafcff'
+        base.fillStyle = look.title
         base.font = '800 52px Manrope'
         const rows = lines(scene.title, 27),
-          step = Math.min(58, Math.floor((label(scene, time) ? 110 : 148) / rows.length))
+          step = Math.min(
+            58 * look.titleScale,
+            Math.floor(((label(scene, time) ? 110 : 148) * look.titleScale) / rows.length),
+          )
         base.font = '800 ' + step * 0.88 + 'px Manrope'
         rows.forEach((r, i) => base.fillText(r, 450, (nodes.length ? 145 : 687) + step * i, 802))
         base.restore()
       } else if (scene.kind === 'text') {
         glow(base, 800, 435, 510, blue, 0.16)
-        base.fillStyle = '#71ebbd'
+        base.fillStyle = look.number
         base.fillRect(750, 300, 100, 7)
-        base.fillStyle = 'white'
+        base.fillStyle = look.title
         base.textAlign = 'center'
-        base.font = '700 76px Manrope'
+        base.font = '700 ' + Math.round(76 * look.titleScale) + 'px Manrope'
         const parts =
           scene.title.length > 30
             ? scene.title.replace(/^(.{12,34})\s/, '$1\n').split('\n')
@@ -808,12 +837,12 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       } else if (!thumb) {
         base.textAlign = 'left'
         base.font = '600 36px Mono'
-        base.fillStyle = '#68efbb'
+        base.fillStyle = look.number
         base.fillText(pad(index + 1), 65, 98)
-        base.fillStyle = '#64748a'
+        base.fillStyle = look.rule
         base.fillRect(135, 65, 2.5, 41)
-        base.font = '700 45px Manrope'
-        base.fillStyle = '#f6f7ff'
+        base.font = '700 ' + Math.round(45 * look.titleScale) + 'px Manrope'
+        base.fillStyle = look.title
         base.fillText(scene.title || 'Başlıksız sahne', 166, 101, nodes.length === 4 ? 860 : 1320)
       }
     }
@@ -835,7 +864,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       const route = edges.filter(
         (e, i) => i === 0 || (e[0] === edges[i - 1][1] && !(blocked && i === 1)),
       )
-      marked(c, route, diagramState(marks, time))
+      marked(c, route, diagramState(marks, time), look)
     } else if (!thumb)
       edges.forEach(([a, b], i) => {
         if (blocked && i === 1) return
@@ -848,9 +877,9 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     if (box) c.restore()
     c.restore()
     if (!thumb) {
-      if (code && box) codePanel(c, code, nodes, box, time, vertical)
-      badge(c, scene, time, w / 2, vertical ? 275 : 739)
-      subtitle(c, scene, time, vertical)
+      if (code && box) codePanel(c, code, nodes, box, time, vertical, look)
+      badge(c, scene, time, w / 2, vertical ? 275 : 739, look)
+      subtitle(c, scene, time, vertical, look)
     }
   }
 }

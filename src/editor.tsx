@@ -9,6 +9,7 @@ import { markKeys, markTypes, clipMarks, type Mark, type MarkType } from './mark
 import { clipCode } from './code'
 import { CodePanel } from './codepanel'
 import { SentencePanel } from './sentence'
+import { StylePanel } from './stylepanel'
 import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowUpFromLine,
@@ -44,6 +45,7 @@ import {
   Flag,
   Code2,
   TextSelect,
+  Palette,
 } from 'lucide-react'
 import {
   type Project,
@@ -448,6 +450,16 @@ export function Editor({
           disabled={locked}
           onClick={() => {
             stop()
+            show('style')
+          }}
+        >
+          <Palette />
+          Stil
+        </button>
+        <button
+          disabled={locked}
+          onClick={() => {
+            stop()
             create()
           }}
         >
@@ -482,7 +494,13 @@ export function Editor({
       <div className="workspace">
         <section className="panel preview" ref={player}>
           <div className={'screen' + (vertical ? ' portrait' : '')} onClick={() => toggle()}>
-            <Art key={String(vertical)} vertical={vertical} scene={s} index={index} t={rec ?? offset} />
+            <Art
+              key={String(vertical)}
+              vertical={vertical}
+              scene={{ ...s, look: s.theme ?? p.theme }}
+              index={index}
+              t={rec ?? offset}
+            />
             {flashed && <span className="markFlash">{markTypes[flashed as MarkType]}</span>}
             {rec !== null && (
               <span className="recording">
@@ -838,7 +856,7 @@ export function Editor({
               onClick={() => jump(sceneStart(i))}
             >
               <div className="thumb">
-                <Art scene={item} index={i} thumb />
+                <Art scene={{ ...item, look: item.theme ?? p.theme }} index={i} thumb />
                 <span className="badge">{pad(i + 1)}</span>
                 <span className="duration">
                   {item.voice && <Mic />}
@@ -860,6 +878,19 @@ export function Editor({
           start={start}
           close={close}
           apply={(cues) => patch({ cues })}
+        />
+      )}
+      {dialog === 'style' && (
+        <StylePanel
+          p={p}
+          index={index}
+          offset={offset}
+          close={close}
+          change={(next) => change(next)}
+          go={(i) => {
+            close()
+            jump(sceneStart(i))
+          }}
         />
       )}
       {dialog === 'sentence' && (

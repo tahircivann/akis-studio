@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/model.test.mjs tests/plan.test.mjs tests/marks.test.mjs tests/code.test.mjs tests/terms.test.mjs tests/sentence.test.mjs",
+    "test": "node --experimental-strip-types --test tests/model.test.mjs tests/plan.test.mjs tests/marks.test.mjs tests/code.test.mjs tests/terms.test.mjs tests/sentence.test.mjs tests/theme.test.mjs",
     "e2e": "node tests/browser.mjs",
     "start": "node start.mjs",
     "prebuild": "node scripts/models.mjs",
@@ -15,7 +15,8 @@
     "benchmark:video": "node scripts/benchmark-video.mjs",
     "postbuild": "node scripts/check-pages.mjs",
     "test:shorts": "node tests/shorts.mjs",
-    "test:audio": "node tests/audio.mjs"
+    "test:audio": "node tests/audio.mjs",
+    "test:frames": "node tests/frames.mjs"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,108 @@
+// Visual check of every scene type in both aspect ratios and both channel styles.
+// Renders frames through the real renderer, compares a coarse grayscale fingerprint
+// with tests/frames.json and writes contact sheets to test-output/ for a human look.
+// Usage: node tests/frames.mjs [--update]
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+const update = process.argv.includes('--update')
+mkdirSync('test-output', { recursive: true })
+const server = await createServer({ server: { port: 4368, host: '127.0.0.1' }, logLevel: 'error' })
+await server.listen()
+const browser = await chromium.launch({
+  executablePath:
+    process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+})
+try {
+  const page = await browser.newPage()
+  page.on('pageerror', (e) => console.log(e.message))
+  await page.goto('http://127.0.0.1:4368/index.html')
+  const result = await page.evaluate(async () => {
+    await Promise.all([
+      document.fonts.load('700 45px Manrope', 'İĞÜŞÖÇ'),
+      document.fonts.load('600 33px Inter', 'İĞÜŞÖÇ'),
+      document.fonts.load('500 36px Mono'),
+    ])
+    const { makeRenderer } = await import('/src/render.ts')
+    const { kinds } = await import('/src/model.ts')
+    const { themeIds } = await import('/src/theme.ts')
+    const { emptyCode } = await import('/src/code.ts')
+    const scenes = kinds.map((kind) => ({
+      id: kind,
+      kind,
+      seconds: 10,
+      notes: '',
+      title:
+        kind === 'text' ? 'Bir tık, iki sipariş: ığüşöç İĞÜŞÖÇ?' : 'Yeniden deneme · ığüşöç İĞÜŞÖÇ',
+      cues: [{ from: 0, to: 10, text: 'Türkçe altyazı: çağrı, işlem, öğe, şüphe ve ılık değerler.' }],
+    }))
+    scenes.push({
+      id: 'code',
+      kind: 'flow',
+      seconds: 10,
+      notes: '',
+      title: 'Sonradan eklenen kod',
+      cues: [{ from: 0, to: 10, text: 'Anahtar hem başlıkta hem sunucuda.' }],
+      code: {
+        ...emptyCode(),
+        text: "const key = crypto.randomUUID()\nawait fetch('/api/orders', {\n  headers: { 'Idempotency-Key': key },\n})",
+        links: [{ id: 'l', line: 2, node: 1, t: 0, text: "  headers: { 'Idempotency-Key': key }," }],
+      },
+    })
+    const sheets = {},
+      prints = {}
+    for (const look of themeIds)
+      for (const vertical of [false, true]) {
+        const w = vertical ? 450 : 800,
+          h = vertical ? 800 : 450
+        const cols = vertical ? 9 : 6
+        const sheet = document.createElement('canvas')
+        sheet.width = cols * w
+        sheet.height = Math.ceil(scenes.length / cols) * h
+        const sc = sheet.getContext('2d')
+        scenes.forEach((s, i) => {
+          const canvas = document.createElement('canvas')
+          canvas.width = vertical ? 900 : 1600
+          canvas.height = vertical ? 1600 : 900
+          makeRenderer(canvas)({ ...s, look }, i, 2.5)
+          sc.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h)
+          // 16 x 9 (or 9 x 16) grayscale fingerprint, tolerant to font hinting.
+          const small = document.createElement('canvas')
+          small.width = vertical ? 9 : 16
+          small.height = vertical ? 16 : 9
+          const x = small.getContext('2d')
+          x.drawImage(canvas, 0, 0, small.width, small.height)
+          const d = x.getImageData(0, 0, small.width, small.height).data
+          const gray = []
+          for (let k = 0; k < d.length; k += 4) gray.push(Math.round((d[k] + d[k + 1] + d[k + 2]) / 3))
+          prints[look + '/' + (vertical ? '9x16' : '16x9') + '/' + s.id] = gray
+        })
+        sheets[look + '-' + (vertical ? '9x16' : '16x9')] = sheet.toDataURL('image/png')
+      }
+    return { sheets, prints }
+  })
+  for (const [name, url] of Object.entries(result.sheets))
+    writeFileSync('test-output/frames-' + name + '.png', Buffer.from(url.split(',')[1], 'base64'))
+  const file = 'tests/frames.json'
+  const count = Object.keys(result.prints).length
+  if (update || !existsSync(file)) {
+    writeFileSync(file, JSON.stringify(result.prints) + '\n')
+    console.log('Baseline written · ' + count + ' frames')
+  } else {
+    const base = JSON.parse(readFileSync(file, 'utf8'))
+    const failed = []
+    for (const [key, gray] of Object.entries(result.prints)) {
+      const old = base[key]
+      if (!old) failed.push(key + ' · baseline missing')
+      else {
+        const diff = gray.reduce((t, v, i) => t + Math.abs(v - old[i]), 0) / gray.length
+        if (diff > 6) failed.push(key + ' · mean difference ' + diff.toFixed(1))
+      }
+    }
+    if (failed.length) throw Error('Frames changed:\n' + failed.join('\n'))
+    console.log('Frames match · ' + count)
+  }
+} finally {
+  await browser.close()
+  await server.close()
+}

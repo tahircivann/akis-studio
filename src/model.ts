@@ -54,6 +54,9 @@ export type Scene = Story['scenes'][number] & {
   marks?: Mark[]
   code?: Code
   part?: 'opening'
+  // Channel style override for this scene. The resolved style is passed to the renderer as look.
+  theme?: string
+  look?: string
 }
 export type Card = Story['cards'][number] & { level: number; due: number; misses?: number }
 export type Project = {
@@ -63,7 +66,11 @@ export type Project = {
   cards: Card[]
   updated: number
   plan?: import('./plan.ts').Plan
+  theme?: string
 }
+// Attach the style each scene is drawn with: its own override, else the project style.
+export const styled = (p: Pick<Project, 'theme'>, ss: Scene[]) =>
+  ss.map((s) => ({ ...s, look: s.theme ?? p.theme }))
 export const uid = () => crypto.randomUUID()
 export function makeProject(name: string, story: Story): Project {
   return {

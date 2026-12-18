@@ -1,0 +1,59 @@
+import { type Scene } from './model.ts'
+import { captionRows, lines, sceneMarks } from './render.ts'
+import { theme, lowContrast } from './theme.ts'
+
+export type Finding = { index: number; aspect: '16:9' | '9:16' | 'Stil'; text: string }
+// Checks that do not need a canvas, so they run on every edit and in tests.
+export function audit(scenes: Scene[]): Finding[] {
+  const out: Finding[] = []
+  const seen = new Set<string>()
+  scenes.forEach((s, index) => {
+    const t = theme(s.look)
+    const low = lowContrast(t)
+    if (low.length && !seen.has(s.look ?? '')) {
+      seen.add(s.look ?? '')
+      for (const l of low)
+        out.push({
+          index,
+          aspect: 'Stil',
+          text: l.name + ' kontrastı ' + l.ratio.toFixed(1) + ':1, hedef 4,5:1',
+        })
+    }
+    const status =
+      !!sceneMarks(s) || ['limit', 'throttled', 'retry', 'breaker', 'open'].includes(s.kind)
+    // 16:9: the title is drawn on one line and would be squeezed to fit.
+    const room = Math.floor((s.kind === 'text' ? 56 : 44) / t.titleScale)
+    if (s.kind !== 'text' && s.title.length > room)
+      out.push({
+        index,
+        aspect: '16:9',
+        text: 'Başlık sıkışıyor · ' + s.title.length + '/' + room + ' karakter',
+      })
+    if (s.kind === 'text' && s.title.length > room * 2)
+      out.push({ index, aspect: '16:9', text: 'Kapak yazısı iki satıra sığmıyor' })
+    if (lines(s.title, 27).length > 3)
+      out.push({ index, aspect: '9:16', text: 'Başlık dört satıra taşıyor ve küçülüyor' })
+    for (const cue of s.cues ?? []) {
+      const h = captionRows(cue.text, false, t.captionScale)
+      const v = captionRows(cue.text, true, t.captionScale)
+      if (h.rows.length > 2)
+        out.push({
+          index,
+          aspect: '16:9',
+          text: 'Altyazı ' + h.rows.length + ' satır · "' + cue.text.slice(0, 32) + '…"',
+        })
+      else if (status && h.top < 739 + 30)
+        out.push({ index, aspect: '16:9', text: 'Altyazı durum etiketiyle çakışıyor' })
+      if (v.rows.length > 3)
+        out.push({
+          index,
+          aspect: '9:16',
+          text: 'Altyazı ' + v.rows.length + ' satır · "' + cue.text.slice(0, 32) + '…"',
+        })
+      // Code scenes stack the diagram low in 9:16; long captions would cover it.
+      else if (s.code?.text.trim() && v.top < 1360)
+        out.push({ index, aspect: '9:16', text: 'Altyazı diyagramın üstüne biniyor' })
+    }
+  })
+  return out
+}

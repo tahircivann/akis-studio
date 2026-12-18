@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { planSchema } from './plan.ts'
 import { markSchema } from './marks.ts'
 import { codeSchema } from './code.ts'
+import { themeIds, type ThemeId } from './theme.ts'
 import { zipSync, unzipSync, strFromU8, strToU8, type Zippable } from 'fflate'
 const database = new Promise<IDBDatabase>((resolve, reject) => {
   const r = indexedDB.open('akis-studio', 1)
@@ -52,6 +53,7 @@ const schema = storySchema.extend({
         part: z.literal('opening').optional(),
         marks: z.array(markSchema).max(500).optional(),
         code: codeSchema.optional(),
+        theme: z.enum(themeIds as [ThemeId, ...ThemeId[]]).optional(),
       }),
     )
     .min(1)
@@ -66,6 +68,7 @@ const schema = storySchema.extend({
     )
     .max(25),
   plan: planSchema.optional(),
+  theme: z.enum(themeIds as [ThemeId, ...ThemeId[]]).optional(),
 })
 export async function restore(file: File) {
   if (file.size > 300e6) throw Error('Dosya 300 MB sınırını aşıyor.')
@@ -77,11 +80,13 @@ export async function restore(file: File) {
   const result = makeProject(p.name, p)
   result.cards = p.cards
   result.plan = p.plan
+  result.theme = p.theme
   result.scenes.forEach((s, i) => {
     const { voice, trim, gain, part, marks } = p.scenes[i]
     if (marks?.some((m) => m.t >= s.seconds)) throw Error('İşaret zamanları geçersiz.')
     s.marks = marks
     s.code = p.scenes[i].code
+    s.theme = p.scenes[i].theme
     if (part) s.part = part
     const cues = p.scenes[i].cues
     if (cues?.some((c, i) => c.to > s.seconds || (i > 0 && c.from < cues[i - 1].to)))

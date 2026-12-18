@@ -34,6 +34,7 @@ import {
   chapters,
   subtitles,
   precise,
+  styled,
 } from './model'
 import { backup, download, restore } from './storage'
 import { makeRenderer } from './render'
@@ -388,7 +389,7 @@ export function Projects({
         {projects.map((p) => (
           <article key={p.id} className="panel">
             <button className="entry" onClick={() => open(p)}>
-              <Art scene={p.scenes[0]} index={0} thumb />
+              <Art scene={{ ...p.scenes[0], look: p.scenes[0].theme ?? p.theme }} index={0} thumb />
               <h2>{p.name}</h2>
             </button>
             <div className="row">
@@ -615,7 +616,7 @@ export function ExportPanel({
   const scenes = vertical ? project.scenes.filter((s) => ids.includes(s.id)) : project.scenes
   const p = { ...project, scenes, name: project.name + (vertical ? ' - Shorts' : '') }
   const captions = scenes.some((s) => s.cues?.length)
-  const outputScenes = burn ? scenes : scenes.map((s) => ({ ...s, cues: undefined }))
+  const outputScenes = styled(project, burn ? scenes : scenes.map((s) => ({ ...s, cues: undefined })))
   const files = captions ? (
     <div className="pair">
       {['SRT', 'VTT'].map((f) => (
