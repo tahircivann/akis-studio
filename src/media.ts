@@ -1,3 +1,5 @@
+import { demoTime } from './demo.ts'
+import { videoInput } from './demo-media.ts'
 import { type Scene, at, duration } from './model.ts'
 import { makeRenderer } from './render.ts'
 const buffers = new Map<Blob, Promise<AudioBuffer>>()
@@ -103,6 +105,9 @@ export async function encode(
     format: mp4 ? new Mp4OutputFormat({ fastStart: false }) : new WebMOutputFormat(),
     target,
   })
+  let reader: Awaited<ReturnType<typeof videoInput>> | undefined
+  let frames: ReturnType<NonNullable<typeof reader>['frames']> | undefined
+  let sceneIndex = -1
   try {
     const video = new CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2 })
     out.addVideoTrack(video, { frameRate: fps })
@@ -125,7 +130,35 @@ export async function encode(
         await sound.add(await ctx.startRendering())
         nextAudioFrame += frames
       }
-      render(s, index, offset)
+      if (sceneIndex !== index) {
+        await frames?.return()
+        reader?.input.dispose()
+        reader = undefined
+        frames = undefined
+        sceneIndex = index
+        if (s.demo) {
+          const demo = s.demo
+          reader = await videoInput(demo.video)
+          const firstOffset = offset
+          frames = reader.frames(
+            (function* () {
+              for (let i = 0; i < Math.round((s.seconds - firstOffset) * fps); i++)
+                yield demoTime(demo, firstOffset + i / fps)
+            })(),
+          )
+        }
+      }
+      const frame = frames ? (await frames.next()).value : undefined
+      if (s.demo && !frame) throw Error('Ekran demosu okunamadı.')
+      render(
+        s,
+        index,
+        offset,
+        false,
+        frame
+          ? { image: frame.canvas, width: frame.canvas.width, height: frame.canvas.height }
+          : undefined,
+      )
       await video.add(f / fps, 1 / fps)
       if (f % 15 === 0) {
         progress(f / (fps * total))
@@ -145,5 +178,11 @@ export async function encode(
     await out.cancel().catch(() => {})
     await stream?.abort().catch(() => {})
     throw e
+  } finally {
+    try {
+      await frames?.return()
+    } finally {
+      reader?.input.dispose()
+    }
   }
 }

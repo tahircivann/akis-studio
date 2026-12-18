@@ -1,3 +1,5 @@
+import { demoTime } from './demo'
+import { videoInput } from './demo-media'
 import { Daily } from './daily'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -465,7 +467,7 @@ export function Projects({
                     fail(blocked)
                     return
                   }
-                  backup(p, settings.extra).catch(() => fail('Yedek oluşturulamadı.'))
+                  backup(p, settings.extra).catch((e) => fail((e as Error).message))
                 }}
               >
                 <Download />
@@ -709,14 +711,34 @@ export function ExportPanel({
     },
     [url],
   )
-  function cover() {
+  async function cover() {
     const canvas = document.createElement('canvas')
     canvas.width = vertical ? 720 : 1280
     canvas.height = vertical ? 1280 : 720
-    makeRenderer(canvas)(outputScenes[0], 0, 0)
-    canvas.toBlob((b) => {
-      if (b) download(b, p.name + '.png')
-    })
+    const first = outputScenes[0]
+    const render = makeRenderer(canvas)
+    try {
+      if (first.demo) {
+        const reader = await videoInput(first.demo.video)
+        try {
+          for await (const frame of reader.frames([demoTime(first.demo, 0)])) {
+            if (!frame) throw Error()
+            render(first, 0, 0, false, {
+              image: frame.canvas,
+              width: frame.canvas.width,
+              height: frame.canvas.height,
+            })
+          }
+        } finally {
+          reader.input.dispose()
+        }
+      } else render(first, 0, 0)
+      canvas.toBlob((b) => {
+        if (b) download(b, p.name + '.png')
+      })
+    } catch {
+      fail('Kapak için ilk ekran karesi okunamadı.')
+    }
   }
   const count = p.scenes.filter((s) => s.voice).length,
     seconds = duration(p.scenes)
@@ -782,6 +804,7 @@ export function ExportPanel({
       {url ? (
         <>
           <video controls src={url} />
+          {err && <p className="warn">{err}</p>}
           {direct && <p className="mint">Video seçtiğin dosyaya kaydedildi.</p>}
           {files}
           <div className="pair">

@@ -2124,3 +2124,71 @@ label.inline input {
     display: none;
   }
 }
+.demoTool {
+  min-height: 32px;
+  font-size: 12px;
+  padding: 0 10px;
+}
+.demoSource,
+.demoComposition {
+  position: relative;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #090c12;
+}
+.demoSource video,
+.demoComposition canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.demoComposition {
+  width: min(100%, 550px);
+}
+.demoMask {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+.demoMask > i {
+  position: absolute;
+  display: block;
+  background: #090c12;
+  border: 2px solid var(--mint);
+  pointer-events: none;
+}
+.demoFocus .demoMask {
+  pointer-events: none;
+}
+.demoFocus .demoMask.picking {
+  pointer-events: auto;
+}
+.demoMask > .demoTarget {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  color: var(--mint);
+  border-radius: 50%;
+  font: 12px Mono;
+}
+.demoActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.demoCamera {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+@media (max-width: 850px) {
+  .demoTool {
+    margin-left: auto;
+  }
+}

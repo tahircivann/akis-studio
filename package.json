@@ -20,6 +20,7 @@
     "test:privacy": "node tests/privacy.mjs",
     "test:sync": "node tests/sync.mjs",
     "test:audio": "node tests/audio.mjs",
+    "test:demo": "node tests/demo.mjs",
     "test:frames": "node tests/frames.mjs"
   },
   "keywords": [],

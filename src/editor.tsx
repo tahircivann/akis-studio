@@ -1,3 +1,4 @@
+import { DemoPanel } from './demo-panel'
 import { capture, shortfall, stopTracks, type Take } from './recording'
 import { Meter, MicrophoneDialog, microphone } from './microphone'
 import { Space } from './recovery'
@@ -19,6 +20,7 @@ import {
   Redo2,
   Captions,
   Mic2,
+  Monitor,
   ArrowUpFromLine,
   Plus,
   Check,
@@ -579,6 +581,7 @@ export function Editor({
               scene={displayScenes[index]}
               index={index}
               t={rec ?? offset}
+              playing={playing}
             />
             {flashed && <span className="markFlash">{markTypes[flashed as MarkType]}</span>}
             {rec !== null && (
@@ -882,6 +885,15 @@ export function Editor({
             Zaman çizelgesi
           </h2>
           <small>{ss.length} sahne</small>
+          <button
+            className="add demoTool"
+            disabled={disabled || !!warn || (!s.demo && ss.length >= 40)}
+            onClick={() => show('demo')}
+            title="Ekran demosu"
+          >
+            <Monitor />
+            {s.demo ? 'Demoyu düzenle' : 'Ekran demosu'}
+          </button>
           <span className="grow" />
           <div className="actions">
             <button
@@ -1025,6 +1037,32 @@ export function Editor({
           ))}
         </div>
       </section>
+      {dialog === 'demo' && (
+        <DemoPanel
+          scene={s}
+          index={index}
+          close={close}
+          apply={async (demo, replacing) => {
+            const scenes = ss.slice()
+            const selected = replacing ? index : index + 1
+            if (replacing) scenes[index] = { ...s, demo }
+            else
+              scenes.splice(selected, 0, {
+                id: uid(),
+                title: 'Ekran demosu',
+                kind: 'text',
+                notes: '',
+                seconds: Math.max(0.1, tick(demo.duration)),
+                demo,
+              })
+            await commitVoice({ ...p, scenes }).catch(() => {
+              throw Error('Demo kaydedilemedi. Tarayıcıda yer açıp yeniden dene.')
+            })
+            history.push({ project: p, pos })
+            seek(duration(scenes.slice(0, selected)))
+          }}
+        />
+      )}
       {dialog === 'captions' && (
         <CaptionPanel
           scene={s}
