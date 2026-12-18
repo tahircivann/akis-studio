@@ -3,7 +3,7 @@ import { Download, HardDrive, History } from 'lucide-react'
 import { decode, prepareVoice } from './media'
 import { checkProject, makeProject, precise, type Project } from './model'
 import { save, download, finishSession, interrupted, recordedBlob, type Session } from './storage'
-import type { Take } from './recording'
+import { shortfall, type Take } from './recording'
 import { Dialog } from './ui'
 
 export function Space() {
@@ -190,6 +190,11 @@ function Rescue({
       {file && <LocalAudio file={file} />}
       {seconds !== undefined && (
         <p className="mint">Oynatılabilir son nokta · {precise(Math.floor(seconds * 10) / 10)}</p>
+      )}
+      {seconds !== undefined && shortfall(session, seconds) && (
+        <p className="warn" role="alert">
+          {shortfall(session, seconds)}
+        </p>
       )}
       {error && <p className="warn">{error}</p>}
       {file && (

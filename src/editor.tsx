@@ -1,4 +1,4 @@
-import { capture, stopTracks, type Take } from './recording'
+import { capture, shortfall, stopTracks, type Take } from './recording'
 import { Meter, MicrophoneDialog, microphone } from './microphone'
 import { Space } from './recovery'
 import { Wave } from './wave'
@@ -104,6 +104,10 @@ export function Editor({
 }: Props) {
   const ss = p.scenes,
     total = duration(ss)
+  const displayScenes = useMemo(
+    () => ss.map((scene) => ({ ...scene, look: scene.theme ?? p.theme })),
+    [ss, p.theme],
+  )
   const sceneKey = 'akis-scene-' + p.id
   const [simple, setSimple] = useState(() => !!localStorage.getItem('akis-quick-' + p.id))
   const [pos, seek] = useState(() => {
@@ -344,6 +348,7 @@ export function Editor({
     fail('')
     try {
       const voice = await prepareVoice(file)
+      if (take && shortfall(take.session, (await decode(file)).duration)) return rescue(take)
       const marks = take && recMarks.current.length ? recMarks.current : s.marks
       const next = {
         ...s,
@@ -571,7 +576,7 @@ export function Editor({
             <Art
               key={String(vertical)}
               vertical={vertical}
-              scene={{ ...s, look: s.theme ?? p.theme }}
+              scene={displayScenes[index]}
               index={index}
               t={rec ?? offset}
             />
@@ -1005,7 +1010,7 @@ export function Editor({
               onClick={() => jump(sceneStart(i))}
             >
               <div className="thumb">
-                <Art scene={{ ...item, look: item.theme ?? p.theme }} index={i} thumb />
+                <Art scene={displayScenes[i]} index={i} thumb />
                 <span className="badge">{pad(i + 1)}</span>
                 <span className="duration">
                   {item.voice && <Mic />}

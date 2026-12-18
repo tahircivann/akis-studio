@@ -12,6 +12,17 @@ export type Take = {
 
 export const stopTracks = (stream?: MediaStream) => stream?.getTracks().forEach((t) => t.stop())
 
+// Silence still occupies time in a recording. Missing encoded audio must
+// never silently replace an existing take. Leave room for codec buffering.
+export function shortfall(session: Session, duration: number) {
+  const gap = (session.elapsed ?? 0) - duration
+  return gap > 1
+    ? 'Ses, kayıt süresinden yaklaşık ' +
+        gap.toFixed(1).replace('.', ',') +
+        ' sn kısa. Eksik bölümleri dinleyerek kontrol et.'
+    : ''
+}
+
 // Only the ordered prefix is durable. Keep an in-memory copy for an immediate
 // download if a write fails. A forced tab close also releases the Web Lock.
 export function capture(
@@ -24,6 +35,15 @@ export function capture(
 ) {
   const session: Session = { id: uid(), project, scene, started: Date.now(), mime: recorder.mimeType }
   const chunks: Blob[] = []
+  let epoch = 0,
+    pausedAt = 0
+  recorder.onpause = () => {
+    pausedAt = performance.now()
+  }
+  recorder.onresume = () => {
+    if (pausedAt) epoch += performance.now() - pausedAt
+    pausedAt = 0
+  }
   let reason = '',
     stored = 0,
     pending = Promise.resolve()
@@ -39,6 +59,7 @@ export function capture(
     if (!index) session.mime = data.type || recorder.mimeType
     // Snapshot cues with the corresponding audio chunk. Never store titles or notes here.
     if (marks) session.marks = marks().slice()
+    session.elapsed = ((pausedAt || performance.now()) - epoch) / 1000
     const snapshot = { ...session }
     pending = pending
       .then(async () => {
@@ -66,6 +87,7 @@ export function capture(
         }
       }
       try {
+        epoch = performance.now()
         recorder.start(500)
         start()
       } catch (e) {

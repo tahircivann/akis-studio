@@ -4,7 +4,7 @@ import { type Scene, type Cue, tick, precise, replaceRange, risk } from './model
 import { decode, prepareVoice } from './media'
 import { Wave } from './wave'
 import { Dialog } from './ui'
-import { capture, stopTracks, type Take } from './recording'
+import { capture, shortfall, stopTracks, type Take } from './recording'
 import { Meter, microphone } from './microphone'
 import { finishSession } from './storage'
 import { meter } from './metrics'
@@ -143,6 +143,7 @@ export function SentencePanel({
           try {
             const voice = await prepareVoice(take.file)
             const b = await decode(voice.voice)
+            if (shortfall(take.session, b.duration)) return rescue(take)
             session.current = take.session.id
             setReading({ voice: voice.voice, seconds: Math.max(0.1, tick(b.duration)) })
           } catch {

@@ -42,6 +42,7 @@ export type Session = {
   started: number
   mime: string
   marks?: Mark[]
+  elapsed?: number
 }
 const range = (id: string) => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER])
 
@@ -68,7 +69,7 @@ async function recordingTx<T>(
 export function appendChunk(session: Session, index: number, data: Blob) {
   return recordingTx('readwrite', (tx) => {
     if (index === 0) tx.objectStore('sessions').add(session)
-    else if (session.marks?.length) tx.objectStore('sessions').put(session)
+    else tx.objectStore('sessions').put(session)
     tx.objectStore('chunks').add({ session: session.id, index, data })
     return () => undefined
   })

@@ -44,6 +44,12 @@ try {
       window.inputs.push(...stream.getTracks())
       return stream
     }
+    // Simulate missing microphone frames while the recording timer still advances.
+    const decode = OfflineAudioContext.prototype.decodeAudioData
+    OfflineAudioContext.prototype.decodeAudioData = async function (...args) {
+      if (window.shortTake) return this.createBuffer(1, 4800, 48000)
+      return decode.apply(this, args)
+    }
     const put = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (...args) {
       const request = put.apply(this, args)
@@ -111,12 +117,18 @@ try {
   console.log(
     'Resume, keyboard, denial, device change, cancel, rehearsal, recording and preview passed',
   )
-  for (const reason of ['disconnect', 'rollback', 'quota']) {
+  for (const reason of ['disconnect', 'short', 'rollback', 'quota']) {
     await click('Kaydı düzenle')
     await click('Ses kaydet')
     await click('Kayda başla')
     await page.waitForSelector('.stop')
-    if (reason === 'quota') await page.evaluate(() => (window.full = true))
+    if (reason === 'short') {
+      await page.waitForTimeout(1700)
+      await page.evaluate(() => (window.shortTake = true))
+      await page.locator('.stop').click()
+      await page.getByText(/kayıt süresinden yaklaşık/).waitFor()
+      await page.evaluate(() => (window.shortTake = false))
+    } else if (reason === 'quota') await page.evaluate(() => (window.full = true))
     else {
       await page.waitForTimeout(1300)
       if (reason === 'rollback') {
