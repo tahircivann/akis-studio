@@ -26,8 +26,8 @@ Hazır pakette derlenmiş `dist` dizini bulunur. Bu yüzden ilk çalıştırma i
 ### Kayıt kesilirse
 
 - Tarayıcının bildirdiği boş alan yaklaşıktır. Kayıt sırasında parçalar numaralanarak bu tarayıcıya yazılır. Önceki ses, yeni kayıt başarıyla kaydedilene kadar korunur.
-- Sekme kapanırsa aynı adresi ve tarayıcı profilini aç. **Yarım kalan kaydı incele → Yeni projeye kurtar** ile sesi ayrı bir projeye al. Süre, birlikte çözülebilen ses verisinden ölçülür. Son yazılmamış veya eksik bölüm kaybolabilir.
-- Mikrofon koparsa ya da yer biterse **Ham sesi indir** ile eldeki veriyi sakla. Bellekteki kısmı indirmeden sekmeyi kapatma. Eksik ses dosyaları her oynatıcıda açılmayabilir. Kurtarma veya onaylı silme yalnızca seçili geçici kaydı temizler.
+- Sekme kapanırsa aynı adresi ve tarayıcı profilini aç. **Yarım kalan kaydı incele → Yeni projeye kurtar** ile sesi ayrı bir projeye al. Süre, birlikte çözülebilen ses verisinden ölçülür. Son yazılmamış veya eksik bölüm kaybolabilir. Ses parçalarıyla birlikte kaydedilen diyagram işaretleri de kurtarılır.
+- Kayıt süresine kıyasla bir saniyeden fazla ses eksikse yeni ses otomatik uygulanmaz. Mikrofon koparsa ya da yer biterse **Ham sesi indir** ile eldeki veriyi sakla. Bellekteki kısmı indirmeden sekmeyi kapatma. Eksik ses dosyaları her oynatıcıda açılmayabilir. Kurtarma veya onaylı silme yalnızca seçili geçici kaydı temizler.
 
 ### Kurgu ve çıktı
 
@@ -43,6 +43,14 @@ Hazır pakette derlenmiş `dist` dizini bulunur. Bu yüzden ilk çalıştırma i
 3. **Uygula** ile satırları sahneye ekle. Seçilen sahne için SRT veya VTT indirebilirsin. Tüm video için **Dışa aktar** ekranında gizlilik onayı verince seçili sahnelerin birleşik altyazılarını indirebilirsin. Videoya gömmek isteğe bağlıdır.
 4. Oynatıcının **16:9** düğmesi **9:16** önizlemesine geçer. **Dışa aktar → Shorts** altında sahneleri seç. Dikey çıktı 1080 × 1920 veya 720 × 1280 olur. Azami süre 180 saniye. Başlık, diyagram ve altyazı için ayrı alanlar ayrılır.
 5. **Yeni proje → Hazır konu seç → Dayanıklı API tasarımı** ile istek kotası, yeniden deneme ve devre kesici animasyonlarını hem normal akışta hem hata durumunda incele.
+
+## Bir teknik soruyu videoya dönüştür
+
+1. **Yeni proje → Teknik sorudan sahne planı** ile sorunu ve kime anlatacağını yaz. **Pilot ders** seçeneğinde çift sipariş, eşzamanlı yeniden deneme ve eski önbellek verisi örnekleri bulunur.
+2. **Sahne planı** içinde iki açılışı dene. Gözlem, neden, çalışır örnek, çözümün bedeli ve son karar kartlarını düzenle. Prova sonrası süre tahminini güncelle. Sahnelere uygularken mevcut seslendirmelerin değişeceğini belirten uyarıyı oku.
+3. Kayıt veya oynatma sırasında 1 ile isteği, 2 ile zaman aşımını, 3 ile tekrarı, 4 ile başarılı yanıtı işaretle. 5 hareketi dondurur. **İşaretler** panelinde zamanı düzelt. Kayıt duraklatıldığında tuşlar işaret eklemez.
+4. **Kod** ile satırı ve diyagram düğümünü bağla. **Altyazılar** içinde konuşmayı dinle, eksik aralıkları ve terimleri kontrol et. **Cümle düzelt** ile bir bölümü kes veya seçtiğin mikrofonla yeniden oku. Uygulamadan önce iki sürümü dinleyebilirsin.
+5. **Stil** bölümünde telefon ve TV görünümünü kontrol et. İstersen **Projelerim → Ölçümler** bölümünden üretim süresini ve izleyicinin konuyu anlayıp anlamadığını takip et.
 
 ## Günlük öğrenim ve mülakat
 
