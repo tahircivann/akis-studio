@@ -50,7 +50,16 @@ try {
       },
     })
     // Every node part, with a slow and a failed node (S22).
-    const { sample } = await import('/src/diagram.ts')
+    const { sample, rush } = await import('/src/diagram.ts')
+    // 1000 requests with failures and jittered retries, drawn sampled (S23).
+    scenes.push({
+      id: 'traffic',
+      kind: 'flow',
+      seconds: 10,
+      notes: '',
+      title: '1000 istek aynı anda',
+      diagram: rush(),
+    })
     scenes.push({
       id: 'parts',
       kind: 'flow',

@@ -44,7 +44,7 @@ export const palette = {
 export type Hue = keyof typeof palette
 const hues = Object.keys(palette) as [Hue, ...Hue[]]
 
-export const limits = { nodes: 40, edges: 80, label: 32 }
+export const limits = { nodes: 40, edges: 80, label: 32, flows: 8, packets: 5000, total: 10000 }
 const id = z.string().regex(/^[a-z0-9_-]{1,24}$/)
 const placed = { x: z.number().min(0).max(1600), y: z.number().min(0).max(900) }
 export const nodeSchema = z.object({
@@ -63,6 +63,28 @@ const portraitSchema = z.object({
   y: z.number().min(0).max(1600),
   scale: z.number().min(0.3).max(2),
 })
+// A group of identical requests along a route. Packet timing comes from a seeded hash,
+// so the same definition always gives the same frames.
+export const flowSchema = z.object({
+  route: z.array(id).min(2).max(8),
+  count: z.number().int().min(1).max(limits.packets),
+  // Requests start between start and start + spread seconds. Spread 0 means all at once.
+  start: z.number().min(0).max(600),
+  spread: z.number().min(0).max(600),
+  // Seconds to cross one edge.
+  hop: z.number().min(0.1).max(10),
+  fail: z.object({ at: id, share: z.number().min(0).max(1) }).optional(),
+  // Failed requests try again after `after` seconds plus up to `jitter` random seconds.
+  retry: z
+    .object({
+      after: z.number().min(0).max(60),
+      jitter: z.number().min(0).max(60),
+      max: z.number().int().min(1).max(6),
+    })
+    .optional(),
+  hue: z.enum(hues).optional(),
+})
+export type Flow = z.infer<typeof flowSchema>
 export const diagramSchema = z
   .object({
     v: z.literal(1),
@@ -72,6 +94,8 @@ export const diagramSchema = z
     portrait: z.array(portraitSchema).max(limits.nodes).optional(),
     // A slow zoom in and out over the scene. Off for still diagrams.
     camera: z.object({ breathe: z.boolean() }).optional(),
+    // Many requests at once, generated as events (traffic.ts).
+    traffic: z.array(flowSchema).max(limits.flows).optional(),
   })
   .superRefine((d, ctx) => {
     const ids = new Set<string>()
@@ -89,6 +113,39 @@ export const diagramSchema = z
       if (e.from === e.to)
         ctx.addIssue({ code: 'custom', message: 'Düğüm kendine bağlanamaz: ' + e.from })
     }
+    const linked = new Set(d.edges.flatMap((e) => [e.from + '>' + e.to, e.to + '>' + e.from]))
+    let total = 0
+    for (const [i, f] of (d.traffic ?? []).entries()) {
+      total += f.count * (f.retry?.max ?? 0) + f.count
+      for (const [k, v] of f.route.entries()) {
+        if (!ids.has(v))
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Trafik ' + (i + 1) + ' olmayan düğümden geçiyor: ' + v,
+          })
+        else if (k && !linked.has(f.route[k - 1] + '>' + v))
+          ctx.addIssue({
+            code: 'custom',
+            message:
+              'Trafik ' +
+              (i + 1) +
+              ' bağlantısı olmayan iki düğüm arasında: ' +
+              f.route[k - 1] +
+              ' → ' +
+              v,
+          })
+      }
+      if (f.fail && f.route.indexOf(f.fail.at) < 1)
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Trafik ' + (i + 1) + ' hata noktası rotada değil: ' + f.fail.at,
+        })
+    }
+    if (total > limits.total)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Trafik en çok ' + limits.total + ' deneme üretebilir, bu tanım ' + total,
+      })
     if (d.portrait && d.portrait.length !== d.nodes.length)
       ctx.addIssue({ code: 'custom', message: 'Dikey yerleşim her düğüm için bir konum içermeli.' })
   })
@@ -302,4 +359,52 @@ export function labelOverlaps(d: Diagram, vertical: boolean, status = false): [s
         out.push([p.label, q.label])
     }
   return out
+}
+
+// 1000 requests at once against a database that fails 20 % of the time; failed requests
+// retry with growing waits and random jitter.
+export function rush(): Diagram {
+  const n = (id: string, item: Item, hue: Hue, x: number, label: string): DiagramNode => ({
+    id,
+    item,
+    hue,
+    x,
+    y: 470,
+    scale: 0.62,
+    label,
+  })
+  return {
+    v: 1,
+    nodes: [
+      n('users', 'user', 'blue', 220, 'Kullanıcılar'),
+      n('lb', 'load', 'green', 610, 'Yük dengeleyici'),
+      n('api', 'rack', 'purple', 1000, 'API'),
+      n('db', 'data', 'green', 1390, 'Veritabanı'),
+    ],
+    edges: [
+      { from: 'users', to: 'lb' },
+      { from: 'lb', to: 'api' },
+      { from: 'api', to: 'db' },
+    ],
+    // A zig-zag column: each label sits under its node, away from the edges.
+    portrait: [
+      { x: 300, y: 500, scale: 0.62 },
+      { x: 600, y: 720, scale: 0.62 },
+      { x: 300, y: 940, scale: 0.62 },
+      { x: 600, y: 1160, scale: 0.62 },
+    ],
+    camera: { breathe: false },
+    traffic: [
+      {
+        route: ['users', 'lb', 'api', 'db'],
+        count: 1000,
+        start: 0.2,
+        spread: 1.5,
+        hop: 0.7,
+        fail: { at: 'db', share: 0.2 },
+        retry: { after: 0.8, jitter: 1.5, max: 2 },
+        hue: 'blue',
+      },
+    ],
+  }
 }

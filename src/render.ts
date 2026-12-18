@@ -10,10 +10,20 @@ import {
   tunedPortrait,
   stateNames,
   type DiagramNode,
+  type Diagram,
   type Item,
 } from './diagram.ts'
 import { backoffMarks, diagramState, type DiagramState, type Mark } from './marks.ts'
 import { type Theme, theme } from './theme.ts'
+import {
+  trafficEvents,
+  trafficState,
+  trafficLabel,
+  trafficTone,
+  strideFor,
+  type Segment,
+  type TrafficState,
+} from './traffic.ts'
 import { type Code, type Token, activeLink, codeLines, tokenize, windowFor, limits } from './code.ts'
 type C = CanvasRenderingContext2D
 type P = [number, number]
@@ -619,15 +629,26 @@ function label(scene: Scene, time: number) {
   const marks = sceneMarks(scene)
   return marks ? diagramState(marks, time).label : status(scene.kind, time)
 }
-function badge(c: C, scene: Scene, time: number, x: number, y: number, t: Theme) {
+function badge(
+  c: C,
+  scene: Scene,
+  time: number,
+  x: number,
+  y: number,
+  t: Theme,
+  traffic?: TrafficState,
+) {
   const kind = scene.kind,
     marks = sceneMarks(scene)
   const state = marks && diagramState(marks, time)
   const failed = kind === 'open' || kind === 'throttled'
-  const raw = state ? state.label : status(kind, time)
-  if (!raw) return
-  const text = (state ? toneMark[state.tone] : failed ? toneMark.fail : toneMark.ok) + raw
-  const color = state ? toneColor(t)[state.tone] : failed ? t.fail : t.ok
+  const fixed = state ? state.label : status(kind, time)
+  // Narrator marks and fixed scene states come first; otherwise the traffic counts.
+  const tone = state ? state.tone : fixed ? (failed ? 'fail' : 'ok') : traffic && trafficTone(traffic)
+  const raw = fixed || (traffic ? trafficLabel(traffic) : '')
+  if (!raw || !tone) return
+  const text = toneMark[tone] + raw
+  const color = toneColor(t)[tone]
   c.save()
   c.font = '600 29px Inter'
   c.textAlign = 'center'
@@ -829,13 +850,16 @@ function stateChip(c: C, text: string, x: number, y: number, color: string, t: T
   c.restore()
 }
 function simTag(c: C, vertical: boolean, t: Theme) {
-  const text = 'SİMÜLASYON · örnek veri'
+  tag(c, 'SİMÜLASYON · örnek veri', vertical, t, 0)
+}
+// A note in the top-right corner; row 1 sits under row 0.
+function tag(c: C, text: string, vertical: boolean, t: Theme, row: number) {
   c.save()
   c.font = '700 ' + (vertical ? 24 : 22) + 'px Inter'
   c.textAlign = 'right'
   const w = c.measureText(text).width + 28
   const x = vertical ? 870 : 1560,
-    y = vertical ? 24 : 70
+    y = (vertical ? 24 : 70) + row * 52
   c.fillStyle = t.panel
   c.strokeStyle = t.warn
   c.lineWidth = 2
@@ -846,6 +870,58 @@ function simTag(c: C, vertical: boolean, t: Theme) {
   c.fillStyle = t.warn
   c.fillText(text, x - 14, y + 28)
   c.restore()
+}
+// Events are generated once per traffic definition and reused by every frame.
+const traffics = new Map<string, { segs: Segment[]; stride: number; requests: number }>()
+function trafficOf(flows: NonNullable<Diagram['traffic']>) {
+  const key = JSON.stringify(flows)
+  let hit = traffics.get(key)
+  if (!hit) {
+    const segs = trafficEvents(flows)
+    hit = { segs, stride: strideFor(segs), requests: flows.reduce((n, f) => n + f.count, 0) }
+    if (traffics.size > 8) traffics.delete(traffics.keys().next().value!)
+    traffics.set(key, hit)
+  }
+  return hit
+}
+// One glow sprite per colour, stamped for every request: the Canvas2D form of instancing.
+const sprites = new Map<string, HTMLCanvasElement>()
+function sprite(color: string) {
+  let s = sprites.get(color)
+  if (!s) {
+    s = document.createElement('canvas')
+    s.width = s.height = 48
+    const x = s.getContext('2d')!
+    const g = x.createRadialGradient(24, 24, 0, 24, 24, 24)
+    g.addColorStop(0, '#ffffff')
+    g.addColorStop(0.22, '#ffffff')
+    g.addColorStop(0.32, color)
+    g.addColorStop(1, color + '00')
+    x.fillStyle = g
+    x.fillRect(0, 0, 48, 48)
+    sprites.set(color, s)
+  }
+  return s
+}
+// Polyline with cumulative lengths, for constant-speed movement along an edge.
+type Track = { pts: P[]; len: number[] }
+function track(a: Node, b: Node, reverse: boolean): Track {
+  const raw = (reverse ? path(b, a) : path(a, b)).getPoints(24).map((v) => [v.x, v.y] as P)
+  const pts = reverse ? raw.reverse() : raw
+  const len = [0]
+  for (let i = 1; i < pts.length; i++)
+    len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+  return { pts, len }
+}
+function along({ pts, len }: Track, u: number): P {
+  const d = u * len[len.length - 1]
+  let i = 1
+  while (i < len.length - 1 && len[i] < d) i++
+  const f = (d - len[i - 1]) / (len[i] - len[i - 1] || 1)
+  return [
+    pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f,
+    pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f,
+  ]
 }
 export function makeRenderer(canvas: HTMLCanvasElement) {
   const vertical = canvas.width < canvas.height
@@ -910,7 +986,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       ? portraitLayout(d).map((v, i) => [flat[i][0], flat[i][1], v.x, v.y, v.scale, flat[i][5]])
       : flat
     const tuned = vertical && tunedPortrait(d)
-    if (tuned && label(scene, time)) {
+    if (tuned && (label(scene, time) || d.traffic?.length)) {
       nodes[0][3] = 522
       nodes[0][4] = 0.72
     }
@@ -1034,11 +1110,40 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       // Follow one route through stable nodes: the first edge and any edge that continues it.
       const route = edges.filter((e, i) => i === 0 || (e[0] === edges[i - 1][1] && !cut[i]))
       marked(c, route, diagramState(marks, time), look)
-    } else if (!thumb)
+    } else if (!thumb && !d.traffic?.length)
       edges.forEach(([a, b], i) => {
         if (cut[i]) return
         link(c, a, b, time + i * 0.24)
       })
+    let traffic: TrafficState | undefined,
+      stride = 1
+    if (d.traffic?.length && !thumb) {
+      const forward = new Set(d.edges.map((e) => e.from + '>' + e.to))
+      const tracks = d.traffic.map((f) =>
+        f.route
+          .slice(1)
+          .map((v, k) => track(at.get(f.route[k])!, at.get(v)!, !forward.has(f.route[k] + '>' + v))),
+      )
+      const tr = trafficOf(d.traffic)
+      stride = tr.stride
+      traffic = trafficState(tr.segs, tr.requests, time, stride)
+      const r = vertical ? 15 : 13
+      for (const p of traffic.packets) {
+        const f = d.traffic[p.flow]
+        const color =
+          p.phase === 'ok'
+            ? look.ok
+            : p.phase === 'fail'
+              ? look.fail
+              : f.hue
+                ? palette[f.hue]
+                : look.info
+        const [x, y] = along(tracks[p.flow][p.edge], p.u)
+        c.globalAlpha = Math.max(0, Math.min(1, p.alpha))
+        c.drawImage(sprite(color), x - r, y - r, r * 2, r * 2)
+      }
+      c.globalAlpha = 1
+    }
     if (nodes.length < 2 && !thumb) {
       const x = 800 + Math.sin(time * 1.6) * 200
       glow(c, x, 405, 260, green, 0.07)
@@ -1048,7 +1153,15 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     if (!thumb) {
       if (code && box) codePanel(c, code, nodes, box, time, vertical, look)
       if (scene.sim) simTag(c, vertical, look)
-      badge(c, scene, time, w / 2, vertical ? 275 : 739, look)
+      if (stride > 1)
+        tag(
+          c,
+          'Örnekleme · her ' + stride + ' istekten 1’i çiziliyor',
+          vertical,
+          look,
+          scene.sim ? 1 : 0,
+        )
+      badge(c, scene, time, w / 2, vertical ? 275 : 739, look, traffic)
       subtitle(c, scene, time, vertical, look)
     }
   }
