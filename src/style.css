@@ -1591,3 +1591,86 @@ video {
   vertical-align: middle;
   margin-right: 5px;
 }
+
+/* Odaklı seslendirme görünümü */
+.inspector header {
+  gap: 8px;
+}
+.inspector .num {
+  margin-left: auto;
+}
+.inspector .viewSwitch,
+.quickLinks button,
+.listen {
+  font-size: 12px;
+  min-height: 30px;
+  gap: 5px;
+  padding: 0 9px;
+}
+.inspector .viewSwitch svg,
+.quickLinks svg,
+.listen svg {
+  width: 14px;
+  height: 14px;
+}
+.listen,
+.quickLinks button {
+  background: none;
+  border: 0;
+  color: var(--mint);
+  padding: 0 3px;
+}
+.sceneGuide {
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+  grid-column: 1/-1;
+}
+.sceneGuide strong {
+  font: 700 20px Manrope;
+  letter-spacing: -0.4px;
+}
+.sceneGuide p {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+  color: var(--dim);
+}
+.focused .notes textarea {
+  font-size: clamp(15px, 1.14vw, 18px);
+  line-height: 1.65;
+  min-height: 130px;
+}
+.quickLinks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--dim);
+  padding: 5px var(--pad);
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 740px) {
+  .focused .notes textarea {
+    min-height: 102px;
+  }
+  .focused .sceneGuide p {
+    display: none;
+  }
+  .focused .sceneGuide strong {
+    font-size: 17px;
+  }
+  .focused > fieldset {
+    gap: 10px;
+    padding-block: 12px;
+  }
+  .focused .voice {
+    padding-block: 10px;
+  }
+  .inspector .num {
+    font-size: 11px;
+  }
+  .inspector header {
+    padding-inline: 12px;
+  }
+}

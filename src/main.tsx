@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Clapperboard, FolderClosed, GraduationCap, Settings } from 'lucide-react'
-import { type Project, demoName, lessons, makeProject } from './model'
+import { type Project, checkProject, demoName, lessons, makeProject } from './model'
 import { all, save, erase } from './storage'
 import { Editor } from './editor'
 import {
@@ -54,6 +54,18 @@ function App() {
       () => status('Kaydedilemedi'),
     )
   }
+  function quickStart(blank: boolean) {
+    const next = blank
+      ? makeProject('Yeni video ' + (projects.length + 1), {
+          scenes: [{ title: 'Giriş', kind: 'flow', seconds: 12, notes: '' }],
+          cards: [],
+        })
+      : makeProject(demoName, lessons[demoName])
+    const warning = checkProject(next, settings.extra)
+    if (warning) return alert(warning)
+    localStorage.setItem('akis-quick-' + next.id, '1')
+    open(next)
+  }
   function open(p: Project) {
     if (!projects.includes(p)) change(p)
     select(p)
@@ -64,6 +76,8 @@ function App() {
     erase(project.id)
       .then(() => {
         const remaining = projects.filter((pr) => pr.id !== project.id)
+        localStorage.removeItem('akis-scene-' + project.id)
+        localStorage.removeItem('akis-quick-' + project.id)
         list(remaining)
         if (remaining.length && p.id === project.id) select(remaining[0])
         if (!remaining.length) go(1)
@@ -78,10 +92,10 @@ function App() {
           list(ps)
           pick(localStorage.getItem('akis-current') || ps[0].id)
         } else if (localStorage.getItem('akis-current')) go(1)
-        else open(makeProject(demoName, lessons[demoName]))
+        else quickStart(false)
       })
       .catch(() => {
-        open(makeProject(demoName, lessons[demoName]))
+        quickStart(false)
         status('Kaydedilemedi')
       })
       .finally(() => load(false))
@@ -142,6 +156,7 @@ function App() {
             key={p.id}
             p={p}
             change={change}
+            quickStart={quickStart}
             create={create}
             saved={saved}
             settings={settings}
@@ -179,7 +194,9 @@ function App() {
           close={close}
         />
       )}
-      {panel === 'new' && <NewProject settings={settings} open={open} close={close} />}
+      {panel === 'new' && (
+        <NewProject quickStart={quickStart} settings={settings} open={open} close={close} />
+      )}
       {panel === 'export' && (
         <ExportPanel project={p} initialVertical={vertical} close={close} settings={settings} />
       )}

@@ -39,6 +39,7 @@ import {
   type Project,
   type Scene,
   type Kind,
+  demoName,
   pad,
   clock,
   templates,
@@ -57,6 +58,7 @@ type Props = {
   setVertical: (next: boolean) => void
   p: Project
   change: (p: Project) => void
+  quickStart: (blank: boolean) => void
   create: () => void
   publish: () => void
   settings: Settings
@@ -68,6 +70,7 @@ export function Editor({
   setVertical,
   p,
   change: saveProject,
+  quickStart,
   create,
   publish,
   settings,
@@ -76,12 +79,22 @@ export function Editor({
 }: Props) {
   const ss = p.scenes,
     total = duration(ss)
-  const [pos, seek] = useState(0),
+  const sceneKey = 'akis-scene-' + p.id
+  const [simple, setSimple] = useState(() => !!localStorage.getItem('akis-quick-' + p.id))
+  const [pos, seek] = useState(() => {
+      const last = localStorage.getItem(sceneKey)
+      const i = ss.findIndex((scene) => scene.id === last)
+      return i > 0 ? duration(ss.slice(0, i)) : 0
+    }),
     [playing, play] = useState(false),
     [mute, muteAudio] = useState(false),
     [full, expand] = useState(false)
   const { index, offset, start } = at(ss, pos),
     s = ss[index]
+  useEffect(() => {
+    localStorage.setItem(sceneKey, s.id)
+  }, [sceneKey, s.id])
+  const [retry, setRetry] = useState(false)
   const [paused, pauseRecording] = useState(false)
   const [rec, recording] = useState<number | null>(null),
     [busy, wait] = useState(false),
@@ -274,6 +287,7 @@ export function Editor({
     }
   }
   async function record() {
+    setRetry(false)
     fail('')
     wait(true)
     let stream: MediaStream | undefined
@@ -308,6 +322,7 @@ export function Editor({
       }, 80)
     } catch {
       stream?.getTracks().forEach((t) => t.stop())
+      setRetry(true)
       fail('Mikrofon açılamadı. Site iznini ve HTTPS veya localhost bağlantısını kontrol et.')
     } finally {
       wait(false)
@@ -355,7 +370,7 @@ export function Editor({
   const recordButton = (
     <button className="record" onClick={() => (s.voice ? show('replace') : record())}>
       <Mic />
-      Ses kaydet
+      {retry ? 'Yeniden dene' : 'Ses kaydet'}
     </button>
   )
   return (
@@ -500,82 +515,108 @@ export function Editor({
             </div>
           </div>
         </section>
-        <section className="panel inspector">
+        <section className={'panel inspector' + (simple ? ' focused' : '')}>
           <header>
             <h2>
-              <SlidersHorizontal />
-              Sahne ayarları
+              {simple ? <Mic /> : <SlidersHorizontal />}
+              {simple ? 'Seslendirme' : 'Sahne ayarları'}
             </h2>
+            <button
+              className="viewSwitch"
+              disabled={disabled}
+              aria-pressed={!simple}
+              onClick={() => {
+                if (simple) localStorage.removeItem('akis-quick-' + p.id)
+                else localStorage.setItem('akis-quick-' + p.id, '1')
+                setSimple(!simple)
+              }}
+            >
+              {simple ? <SlidersHorizontal /> : <Mic />}
+              {simple ? 'Ayarları aç' : 'Odaklan'}
+            </button>
             <span className="num">
               {pad(index + 1)} <em>/ {pad(ss.length)}</em>
             </span>
           </header>
           <fieldset disabled={disabled}>
-            <label>
-              Sahne başlığı
-              <input
-                value={s.title}
-                maxLength={64}
-                placeholder="Sahne başlığı"
-                onChange={(e) => patch({ title: e.target.value })}
-                onBlur={() => {
-                  if (!s.title.trim()) patch({ title: 'Başlıksız sahne' })
-                }}
-              />
-            </label>
-            <div className="tools">
-              <label>
-                Animasyon
-                <Select
-                  label="Animasyon"
-                  icon={<Box />}
-                  options={templates}
-                  value={s.kind}
-                  onChange={(kind) => patch({ kind: kind as Kind })}
-                />
-              </label>
-              <label>
-                Süre (sn)
-                <span className="stepper">
-                  <button
-                    className="icon"
-                    title="Süreyi azalt"
-                    disabled={s.seconds <= 0.1}
-                    onClick={() => patch({ seconds: Math.max(0.1, tick(s.seconds - 1)) })}
-                  >
-                    <Minus />
-                  </button>
+            {simple ? (
+              <div className="sceneGuide">
+                <strong>{s.title}</strong>
+                <p>
+                  {s.voice
+                    ? 'Kaydını dinle, gerekirse düzenle. Hazır olduğunda dışa aktar.'
+                    : 'Ses kaydet düğmesine bas ve bu sahneyi kendi sözlerinle anlat.'}
+                </p>
+              </div>
+            ) : (
+              <>
+                <label>
+                  Sahne başlığı
                   <input
-                    key={s.id + s.seconds}
-                    type="number"
-                    min={0.1}
-                    max={600}
-                    step="0.1"
-                    defaultValue={s.seconds}
-                    aria-label="Süre (sn)"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') e.currentTarget.blur()
-                    }}
-                    onBlur={(e) => {
-                      const val = Math.min(
-                        600,
-                        Math.max(0.1, tick(Number(e.target.value) || s.seconds)),
-                      )
-                      e.target.value = String(val)
-                      if (val !== s.seconds) patch({ seconds: val })
+                    value={s.title}
+                    maxLength={64}
+                    placeholder="Sahne başlığı"
+                    onChange={(e) => patch({ title: e.target.value })}
+                    onBlur={() => {
+                      if (!s.title.trim()) patch({ title: 'Başlıksız sahne' })
                     }}
                   />
-                  <button
-                    className="icon"
-                    title="Süreyi artır"
-                    disabled={s.seconds >= 600}
-                    onClick={() => patch({ seconds: Math.min(600, tick(s.seconds + 1)) })}
-                  >
-                    <Plus />
-                  </button>
-                </span>
-              </label>
-            </div>
+                </label>
+                <div className="tools">
+                  <label>
+                    Animasyon
+                    <Select
+                      label="Animasyon"
+                      icon={<Box />}
+                      options={templates}
+                      value={s.kind}
+                      onChange={(kind) => patch({ kind: kind as Kind })}
+                    />
+                  </label>
+                  <label>
+                    Süre (sn)
+                    <span className="stepper">
+                      <button
+                        className="icon"
+                        title="Süreyi azalt"
+                        disabled={s.seconds <= 0.1}
+                        onClick={() => patch({ seconds: Math.max(0.1, tick(s.seconds - 1)) })}
+                      >
+                        <Minus />
+                      </button>
+                      <input
+                        key={s.id + s.seconds}
+                        type="number"
+                        min={0.1}
+                        max={600}
+                        step="0.1"
+                        defaultValue={s.seconds}
+                        aria-label="Süre (sn)"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur()
+                        }}
+                        onBlur={(e) => {
+                          const val = Math.min(
+                            600,
+                            Math.max(0.1, tick(Number(e.target.value) || s.seconds)),
+                          )
+                          e.target.value = String(val)
+                          if (val !== s.seconds) patch({ seconds: val })
+                        }}
+                      />
+                      <button
+                        className="icon"
+                        title="Süreyi artır"
+                        disabled={s.seconds >= 600}
+                        onClick={() => patch({ seconds: Math.min(600, tick(s.seconds + 1)) })}
+                      >
+                        <Plus />
+                      </button>
+                    </span>
+                  </label>
+                </div>
+              </>
+            )}
             <div className="notes">
               <div className="row">
                 <label htmlFor="notlar">Konuşma notları</label>
@@ -599,7 +640,14 @@ export function Editor({
               }}
             />
             <div className="row">
-              <label>Seslendirme</label>
+              {simple && s.voice ? (
+                <button className="listen" disabled={locked} onClick={() => toggle(false, start)}>
+                  <Play />
+                  {playing ? 'Duraklat' : 'Kaydı dinle'}
+                </button>
+              ) : (
+                <label>{simple ? 'Sahne kaydı' : 'Seslendirme'}</label>
+              )}
               {s.voice && <small>Ses eklendi</small>}
             </div>
             {rec !== null ? (
@@ -627,6 +675,15 @@ export function Editor({
               </fieldset>
             )}
           </div>
+          {simple && !ss.some((scene) => scene.voice) && !locked && (
+            <div className="quickLinks">
+              <span>{p.name === demoName ? 'Hazır örnek' : 'Kendi videon'}</span>
+              <button disabled={playing} onClick={() => quickStart(p.name === demoName)}>
+                <Plus />
+                {p.name === demoName ? 'Boş proje' : 'Hazır örnek'}
+              </button>
+            </div>
+          )}
         </section>
       </div>
       <section className="panel timeline">

@@ -119,10 +119,11 @@ export function SettingsPanel({
   )
 }
 export function NewProject({
+  quickStart,
   settings,
   open,
   close,
-}: Close & { settings: Settings; open: (p: Project) => void }) {
+}: Close & { settings: Settings; open: (p: Project) => void; quickStart: (blank: boolean) => void }) {
   const [name, setName] = useState(''),
     [note, setNote] = useState(''),
     [type, setType] = useState('notes'),
@@ -173,6 +174,16 @@ export function NewProject({
   return (
     <Dialog title="Yeni proje" close={close}>
       <fieldset disabled={busy} className="draftControls">
+        <div className="pair">
+          <button onClick={() => quickStart(false)}>
+            <BookOpen />
+            Hazır örnek
+          </button>
+          <button onClick={() => quickStart(true)}>
+            <Plus />
+            Boş proje
+          </button>
+        </div>
         <label>
           Başlangıç yöntemi
           <Select
