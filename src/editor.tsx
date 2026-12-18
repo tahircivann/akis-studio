@@ -13,6 +13,7 @@ import { clipCode } from './code'
 import { CodePanel } from './codepanel'
 import { SentencePanel } from './sentence'
 import { StylePanel } from './stylepanel'
+import { DiagramPanel } from './diagrampanel'
 import { meter } from './metrics'
 import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
@@ -53,6 +54,7 @@ import {
   ListChecks,
   Flag,
   Code2,
+  Workflow,
   TextSelect,
   Palette,
 } from 'lucide-react'
@@ -924,6 +926,15 @@ export function Editor({
             </button>
             <button
               className="add captionsBtn"
+              title="Diyagram"
+              disabled={disabled}
+              onClick={() => show('diagram')}
+            >
+              <Workflow />
+              <span>Diyagram</span>
+            </button>
+            <button
+              className="add captionsBtn"
               title="Kod"
               disabled={disabled}
               onClick={() => show('code')}
@@ -1108,6 +1119,16 @@ export function Editor({
             history.push({ project: p, pos })
             seek(duration(scenes.slice(0, at)))
           }}
+        />
+      )}
+      {dialog === 'diagram' && (
+        <DiagramPanel
+          scene={{ ...s, look: s.theme ?? p.theme }}
+          index={index}
+          offset={offset}
+          extra={settings.extra}
+          close={close}
+          apply={(diagram) => patch({ diagram }, s.id + 'diagram')}
         />
       )}
       {dialog === 'code' && (

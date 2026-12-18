@@ -2,6 +2,7 @@ import type { Demo } from './demo.ts'
 import { z } from 'zod'
 import { clipMarks, type Mark } from './marks.ts'
 import { secretInCode, clipCode, type Code } from './code.ts'
+import { diagramError, type Diagram } from './diagram.ts'
 export const templates = {
   flow: 'İstek akışı',
   cache: 'Önbellek katmanı',
@@ -61,6 +62,8 @@ export type Scene = Story['scenes'][number] & {
   // Channel style override for this scene. The resolved style is passed to the renderer as look.
   theme?: string
   look?: string
+  // Own diagram instead of the kind's preset (diagram.ts).
+  diagram?: Diagram
 }
 export type Card = Story['cards'][number] & { level: number; due: number; misses?: number }
 export type Project = {
@@ -149,6 +152,7 @@ export function checkProject(p: Project, extra: string) {
   p.scenes.forEach((s, i) => {
     const prefix = 'Sahne ' + (i + 1) + ' · '
     entries.push([prefix + 'Başlık', s.title], [prefix + 'Notlar', s.notes])
+    for (const n of s.diagram?.nodes ?? []) entries.push([prefix + 'Diyagram', n.label])
 
     for (const c of s.cues ?? []) {
       cues.push(c.text)
@@ -173,6 +177,9 @@ export function checkProject(p: Project, extra: string) {
     }
   }
   for (const [i, s] of p.scenes.entries()) {
+    // An invalid diagram is never stored.
+    const broken = s.diagram ? diagramError(s.diagram) : ''
+    if (broken) return 'Sahne ' + (i + 1) + ' · Diyagram · ' + broken
     if (!s.code) continue
     const reason = codeRisk([s.code.text, ...s.code.links.map((l) => l.text)].join('\n'), extra)
     if (reason) return 'Sahne ' + (i + 1) + ' · Kod · ' + reason

@@ -41,7 +41,7 @@ export function CodePanel({
   const [line, pick] = useState<number | null>(null)
   const check = (text: string) => codeRisk(text, extra)
   const warn = check(draft)
-  const nodes = nodeLabels(scene.kind)
+  const nodes = nodeLabels(scene)
   const lines = codeLines(code.text)
   const bad = invalidLinks(code)
   const long = longLines(code, vertical)

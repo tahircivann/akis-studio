@@ -3,76 +3,18 @@ import { cameraFrame, demoTime, type DemoFrame } from './demo.ts'
 // renderer drives thumbnails, scrubbing and offline WebCodecs frames, even without WebGL.
 import { OrthographicCamera, Vector3, Object3D, CatmullRomCurve3, Vector2, Color } from 'three'
 import { pad, type Scene, type Kind } from './model.ts'
+import { diagramFor, palette, portraitLayout, tunedPortrait, type Item } from './diagram.ts'
 import { backoffMarks, diagramState, type DiagramState, type Mark } from './marks.ts'
 import { type Theme, theme } from './theme.ts'
 import { type Code, type Token, activeLink, codeLines, tokenize, windowFor, limits } from './code.ts'
 type C = CanvasRenderingContext2D
 type P = [number, number]
-type Item = 'laptop' | 'rack' | 'data' | 'redis' | 'queue' | 'load'
 type Node = [Item, string, number, number, number, string]
 const blue = '#439cff',
   purple = '#a382ff',
   green = '#38e7b5',
   red = '#ff605e',
   amber = '#ffba50'
-function routed(label: string, color: string): Node[] {
-  return [
-    ['laptop', blue, 285, 510, 0.91, 'İstemci'],
-    ['load', color, 800, 451, 0.94, label],
-    ['rack', purple, 1315, 510, 0.91, 'API'],
-  ]
-}
-const layouts: Record<Kind, Node[]> = {
-  limit: routed('İstek kotası', green),
-  throttled: routed('Kota dolu', red),
-  retry: routed('İstek', green),
-  backoff: routed('Yeniden dene', amber),
-  breaker: routed('Kapalı devre', green),
-  open: routed('Açık devre', red),
-  flow: [
-    ['laptop', blue, 300, 548, 1, 'İstemci'],
-    ['rack', purple, 800, 451, 1.04, 'API Sunucusu'],
-    ['data', green, 1300, 548, 1, 'Veritabanı'],
-  ],
-  cache: [
-    ['rack', purple, 308, 527, 0.95, 'API Sunucusu'],
-    ['redis', red, 800, 441, 1.08, 'Redis'],
-    ['data', green, 1292, 527, 0.95, 'Veritabanı'],
-  ],
-  miss: [
-    ['redis', red, 300, 548, 1, 'Önbellek'],
-    ['rack', purple, 800, 451, 1, 'API Sunucusu'],
-    ['data', amber, 1300, 548, 1, 'Veritabanı'],
-  ],
-  hit: [
-    ['rack', purple, 477, 514, 1.23, 'API Sunucusu'],
-    ['redis', green, 1123, 514, 1.23, 'Önbellek'],
-  ],
-  cluster: [
-    ['laptop', blue, 265, 500, 0.94, 'İstemci'],
-    ['load', green, 755, 500, 1, 'Yük dengeleyici'],
-    ['rack', purple, 1275, 274, 0.68, 'API 1'],
-    ['rack', purple, 1275, 670, 0.68, 'API 2'],
-  ],
-  queue: [
-    ['rack', purple, 285, 537, 1, 'Üretici'],
-    ['queue', amber, 800, 440, 1.08, 'Kuyruk'],
-    ['rack', blue, 1315, 537, 1, 'Tüketici'],
-  ],
-  db: [
-    ['rack', purple, 490, 505, 1.2, 'API Sunucusu'],
-    ['data', green, 1110, 505, 1.2, 'Veritabanı'],
-  ],
-  api: [['rack', purple, 800, 548, 1.54, 'API Sunucusu']],
-  redis: [['redis', red, 800, 540, 1.6, 'Redis']],
-  compare: [
-    ['laptop', blue, 262, 517, 0.9, 'İstemci'],
-    ['rack', purple, 717, 517, 0.95, 'API'],
-    ['redis', red, 1264, 280, 0.7, 'Önbellek'],
-    ['data', green, 1264, 662, 0.7, 'Veritabanı'],
-  ],
-  text: [],
-}
 function mix(hex: string, f: number) {
   const col = new Color(hex).lerp(
     new Color(f > 0 ? 0xffffff : 0x020416),
@@ -556,30 +498,6 @@ function badge(c: C, scene: Scene, time: number, x: number, y: number, t: Theme)
   c.fillText(text, x, y + 9)
   c.restore()
 }
-function portraitNodes(nodes: Node[]): Node[] {
-  const coords: Record<number, number[][]> = {
-    1: [[450, 880, 1.55]],
-    2: [
-      [275, 571, 1.06],
-      [600, 1050, 1.06],
-    ],
-    3: [
-      [278, 455, 0.84],
-      [603, 798, 0.84],
-      [278, 1140, 0.84],
-    ],
-    4: [
-      [274, 410, 0.69],
-      [605, 680, 0.69],
-      [261, 979, 0.66],
-      [626, 1097, 0.66],
-    ],
-  }
-  return nodes.map(([type, color, , , , label], i) => {
-    const [x, y, scale] = coords[nodes.length][i]
-    return [type, color, x, y, scale, label]
-  })
-}
 function marked(c: C, route: Node[][], st: DiagramState, t: Theme) {
   const n = route.length
   const at = st.pulse === null ? -1 : Math.min(n - 1, Math.floor(st.pulse * n))
@@ -649,7 +567,8 @@ const tokenColor: Record<Token['kind'], string> = {
   punct: '#b9c3d6',
 }
 export const sequenceLead = 1.5
-export const nodeLabels = (kind: Kind) => layouts[kind].map((n) => n[5])
+export const nodeLabels = (scene: Pick<Scene, 'kind' | 'diagram'>) =>
+  diagramFor(scene).nodes.map((n) => n.label)
 function codePanel(
   c: C,
   code: Code,
@@ -807,15 +726,19 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       if (!thumb) subtitle(c, scene, time, vertical, look)
       return
     }
-    const nodes = vertical ? portraitNodes(layouts[scene.kind]) : layouts[scene.kind]
-    if (vertical && label(scene, time)) {
+    const d = diagramFor(scene)
+    const flat: Node[] = d.nodes.map((n) => [n.item, palette[n.hue], n.x, n.y, n.scale, n.label])
+    const nodes: Node[] = vertical
+      ? portraitLayout(d).map((v, i) => [flat[i][0], flat[i][1], v.x, v.y, v.scale, flat[i][5]])
+      : flat
+    const tuned = vertical && tunedPortrait(d)
+    if (tuned && label(scene, time)) {
       nodes[0][3] = 522
       nodes[0][4] = 0.72
     }
-    const blocked = scene.kind === 'open' || scene.kind === 'throttled'
-    const edges = nodes.slice(1).map((b, i) => [nodes[Math.min(i, 1)], b])
-    if (scene.kind === 'cache') edges[1] = [nodes[0], nodes[2]]
-    if (scene.kind === 'miss') edges[0].reverse()
+    const at = new Map(d.nodes.map((n, i) => [n.id, nodes[i]]))
+    const edges = d.edges.map((e) => [at.get(e.from)!, at.get(e.to)!])
+    const cut = d.edges.map((e) => !!e.blocked)
     const code = scene.code?.text.trim() ? scene.code : null
     const box = code && !thumb ? diagramBox(vertical) : null
     const look = theme(scene.look)
@@ -827,6 +750,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       document.fonts.status,
       !!box,
       scene.look,
+      scene.diagram ?? null,
     ])
     if (last !== key) {
       last = key
@@ -847,18 +771,20 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         base.scale(box[2], box[2])
       }
       edges.forEach(([a, b], i) => {
-        base.globalAlpha = blocked && i === 1 ? 0.13 : 1
+        base.globalAlpha = cut[i] ? 0.13 : 1
         link(base, a, b, 0, true)
       })
       base.globalAlpha = 1
       nodes.forEach((n, i) => {
-        base.globalAlpha = blocked && i === 2 ? 0.37 : 1
+        base.globalAlpha = d.nodes[i].faded ? 0.37 : 1
         device(base, n, thumb || vertical)
         if (vertical) {
           base.textAlign = 'center'
           base.fillStyle = look.label
           base.font = '600 37px Inter'
-          if (nodes.length === 1) base.fillText(n[5], 450, 1180)
+          // Derived layouts put the label under each node; the tuned preset layouts keep theirs.
+          if (!tuned) base.fillText(n[5], n[2], n[3] + 150 * n[4] + 30, 260)
+          else if (nodes.length === 1) base.fillText(n[5], 450, 1180)
           else if (nodes.length === 4 && i >= 2) base.fillText(n[5], n[2], n[3] + 135, 300)
           else base.fillText(n[5], n[2] < 450 ? 661 : 226, n[3] - 32, 340)
         }
@@ -906,7 +832,9 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     }
     c.save()
     const zoom =
-      thumb || vertical ? 1 : 1 + 0.022 * (1 - Math.cos((2 * Math.PI * time) / scene.seconds))
+      thumb || vertical || d.camera?.breathe === false
+        ? 1
+        : 1 + 0.022 * (1 - Math.cos((2 * Math.PI * time) / scene.seconds))
     c.translate(800, 450)
     c.scale(zoom, zoom)
     c.translate(-800, -450)
@@ -919,13 +847,11 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     const marks = sceneMarks(scene)
     if (!thumb && marks && edges.length) {
       // Follow one route through stable nodes: the first edge and any edge that continues it.
-      const route = edges.filter(
-        (e, i) => i === 0 || (e[0] === edges[i - 1][1] && !(blocked && i === 1)),
-      )
+      const route = edges.filter((e, i) => i === 0 || (e[0] === edges[i - 1][1] && !cut[i]))
       marked(c, route, diagramState(marks, time), look)
     } else if (!thumb)
       edges.forEach(([a, b], i) => {
-        if (blocked && i === 1) return
+        if (cut[i]) return
         link(c, a, b, time + i * 0.24)
       })
     if (nodes.length < 2 && !thumb) {

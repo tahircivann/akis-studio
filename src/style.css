@@ -2192,3 +2192,27 @@ label.inline input {
     margin-left: auto;
   }
 }
+
+.diagramEdit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 18px;
+  align-items: start;
+}
+dialog.wide .diagramEdit textarea.mono {
+  font-family: Mono, ui-monospace, monospace;
+  font-size: 13px;
+  min-height: 420px;
+  white-space: pre;
+}
+.diagramEdit .devices {
+  grid-template-columns: 1fr;
+}
+.diagramEdit .device.phone {
+  max-width: 220px;
+}
+@media (max-width: 760px) {
+  .diagramEdit {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,127 @@
+import { useState } from 'react'
+import { RotateCcw, TriangleAlert, Smartphone, Tv, Check } from 'lucide-react'
+import { type Scene, risk } from './model'
+import { type Diagram, diagramError, diagramFor, items, itemNames, limits, palette } from './diagram'
+import { Dialog, Art } from './ui'
+
+// Reads the draft. Returns the diagram, or the first reason it cannot be used.
+export function readDraft(text: string, extra: string): { diagram?: Diagram; error: string } {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch (e) {
+    return { error: 'JSON okunamadı · ' + (e as Error).message }
+  }
+  const error = diagramError(value)
+  if (error) return { error }
+  const diagram = value as Diagram
+  const leak = risk(diagram.nodes.map((n) => n.label).join('\n'), extra)
+  return leak ? { error: 'Etiket · ' + leak } : { diagram, error: '' }
+}
+
+export function DiagramPanel({
+  scene,
+  index,
+  offset,
+  extra,
+  close,
+  apply,
+}: {
+  scene: Scene
+  index: number
+  offset: number
+  extra: string
+  close: () => void
+  apply: (diagram: Diagram | undefined) => void
+}) {
+  const [draft, write] = useState(() => JSON.stringify(diagramFor(scene), null, 2))
+  const { diagram, error } = readDraft(draft, extra)
+  const shown = { ...scene, diagram: diagram ?? scene.diagram }
+  const saved = JSON.stringify(scene.diagram ?? null) === JSON.stringify(diagram ?? null)
+  return (
+    <Dialog title={'Diyagram · ' + scene.title} close={close} wide>
+      <p>
+        Sahneyi düğüm ve bağlantılarla tanımla. Geçersiz tanım kaydedilmez. Olaylar ve zamanlama
+        İşaretler'den gelir.
+      </p>
+      <div className="diagramEdit">
+        <label>
+          Tanım · JSON
+          <textarea
+            className="mono"
+            spellCheck={false}
+            rows={20}
+            value={draft}
+            onChange={(e) => write(e.target.value)}
+          />
+        </label>
+        <div className="devices">
+          <figure>
+            <figcaption>
+              <Tv /> 16:9
+            </figcaption>
+            <div className="device tv">
+              <Art scene={shown} index={index} t={offset} />
+            </div>
+          </figure>
+          <figure>
+            <figcaption>
+              <Smartphone /> 9:16
+            </figcaption>
+            <div className="device phone">
+              <Art vertical scene={shown} index={index} t={offset} />
+            </div>
+          </figure>
+        </div>
+      </div>
+      {error ? (
+        <p className="warn" role="alert">
+          <TriangleAlert /> {error}
+        </p>
+      ) : (
+        <p className="mint">
+          <Check /> {diagram!.nodes.length}/{limits.nodes} düğüm · {diagram!.edges.length}/
+          {limits.edges} bağlantı
+        </p>
+      )}
+      <details>
+        <summary>Parçalar ve renkler</summary>
+        <p>
+          <b>item</b> · {items.map((i) => i + ' (' + itemNames[i] + ')').join(', ')}
+        </p>
+        <p>
+          <b>hue</b> · {Object.keys(palette).join(', ')} · <b>x</b> 0–1600 · <b>y</b> 0–900 ·{' '}
+          <b>scale</b> 0.3–2 · <b>label</b> en çok {limits.label} karakter
+        </p>
+        <p>
+          Kesik bağlantı için <code>"blocked": true</code>, soluk düğüm için <code>"faded": true</code>.
+          Dikey yerleşim verilmezse yatay akış yukarıdan aşağıya çevrilir.
+        </p>
+      </details>
+      <footer>
+        {scene.diagram && (
+          <button
+            onClick={() => {
+              apply(undefined)
+              close()
+            }}
+          >
+            <RotateCcw /> Hazır ayara dön
+          </button>
+        )}
+        <span className="grow" />
+        <button onClick={close}>Vazgeç</button>
+        <button
+          className="primary"
+          disabled={!!error || saved}
+          onClick={() => {
+            apply(diagram)
+            close()
+          }}
+        >
+          Uygula
+        </button>
+      </footer>
+    </Dialog>
+  )
+}
