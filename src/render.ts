@@ -16,7 +16,7 @@ import {
 import {
   diagramFor,
   palette,
-  portraitLayout,
+  positions,
   tunedPortrait,
   stateNames,
   type DiagramNode,
@@ -1244,10 +1244,34 @@ function marked(c: C, route: Node[][], st: DiagramState, t: Theme) {
 type Box = [number, number, number]
 // In 9:16 the diagram sits between the panel and the captions: with captions it shrinks so
 // that its lower part stays above the tallest caption (S40).
-export function diagramBox(vertical: boolean, captionTop = Infinity): Box {
+export function diagramBox(vertical: boolean, captionTop = Infinity, d?: Diagram, status = false): Box {
   if (!vertical) return [770, 150, 0.52]
-  const k = Math.max(0.34, Math.min(0.5, (captionTop - 790 - 20) / 1260))
-  return [Math.round(450 - 450 * k), 790, Math.round(k * 1000) / 1000]
+  if (!d?.nodes.length) {
+    const k = Math.max(0.34, Math.min(0.5, (captionTop - 790 - 20) / 1260))
+    return [Math.round(450 - 450 * k), 790, Math.round(k * 1000) / 1000]
+  }
+  // With the diagram known, only what it draws is fitted: the parts with their state chips,
+  // labels and lists, group frames and edge labels. The full-width strip under the panel is
+  // used, so a chain of four is no longer drawn at half size into a quarter of the frame (S43).
+  const parts = [
+    ...d.nodes.map((_, i) => subjectBox(d, i, true, status)),
+    ...groupBoxes(d, true, status),
+    ...edgeLabelBoxes(d, true, status),
+  ]
+  const pad = 24
+  const x0 = Math.min(...parts.map((b) => b.x)) - pad,
+    y0 = Math.min(...parts.map((b) => b.y)) - pad
+  const w = Math.max(...parts.map((b) => b.x + b.w)) + pad - x0,
+    h = Math.max(...parts.map((b) => b.y + b.h)) + pad - y0
+  const top = 790,
+    bottom = Math.min(1580, captionTop - 16)
+  const k = Math.max(0.34, Math.min(0.85, 860 / w, (bottom - top) / h))
+  // Notes keep to the diagram's own 0–900 width, so that width stays inside the frame.
+  return [
+    Math.round(Math.max(0, Math.min(900 - 900 * k, 450 - (x0 + w / 2) * k))),
+    Math.round(top + Math.max(0, (bottom - top - h * k) / 2) - y0 * k),
+    Math.round(k * 1000) / 1000,
+  ]
 }
 const panelRect = (vertical: boolean) =>
   vertical
@@ -1600,14 +1624,18 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
             ? look.ok
             : palette[n.hue]
     const flat: Node[] = d.nodes.map((n) => [n.item, hueOf(n), n.x, n.y, n.scale, n.label])
+    const status = !!label(scene, time) || !!d.traffic?.length
     const nodes: Node[] = vertical
-      ? portraitLayout(d).map((v, i) => [flat[i][0], flat[i][1], v.x, v.y, v.scale, flat[i][5]])
+      ? positions(d, true, status).map((v, i) => [
+          flat[i][0],
+          flat[i][1],
+          v.x,
+          v.y,
+          v.scale,
+          flat[i][5],
+        ])
       : flat
     const tuned = vertical && tunedPortrait(d)
-    if (tuned && (label(scene, time) || d.traffic?.length)) {
-      nodes[0][3] = 522
-      nodes[0][4] = 0.72
-    }
     const at = new Map(d.nodes.map((n, i) => [n.id, nodes[i]]))
     const edges = d.edges.map((e) => [at.get(e.from)!, at.get(e.to)!])
     const cut = d.edges.map((e) => !!e.blocked)
@@ -1617,7 +1645,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     const captionTop = scene.cues?.length
       ? Math.min(...scene.cues.map((u) => captionRows(u.text, true, look.captionScale).top))
       : Infinity
-    const box = (code || terminal) && !thumb ? diagramBox(vertical, captionTop) : null
+    const box = (code || terminal) && !thumb ? diagramBox(vertical, captionTop, d, status) : null
     const key = JSON.stringify([
       scene.kind,
       scene.title,
@@ -1744,7 +1772,6 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         head.fillText(scene.title || 'Başlıksız sahne', 166, 101, nodes.length === 4 ? 860 : 1320)
       }
     }
-    const status = !!label(scene, time) || !!d.traffic?.length
     // Camera direction (S26): a zoom on the diagram layer only, inside the stage.
     const shots = cameraShots(
       marks ?? undefined,
