@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { rowStates, type RowState } from './diagram.ts'
 
 // Narrator cues for the diagram, in seconds from the start of the scene.
-// The first five tell the built-in request story; the last five are general events that
-// point at any node or edge, so a multi-step operation can be told step by step.
+// The first five tell the built-in request story; the rest are general events that point at
+// any node or edge, so a multi-step operation can be told step by step. A camera event frames a
+// node, or the whole diagram again without one (camera.ts).
 export const legacyTypes = {
   request: 'İstek',
   timeout: 'Zaman aşımı',
@@ -18,6 +19,7 @@ export const eventTypes = {
   note: 'Not',
   count: 'Sayaç',
   step: 'Adım',
+  camera: 'Kamera',
 } as const
 export const markTypes = { ...legacyTypes, ...eventTypes } as const
 export type MarkType = keyof typeof markTypes
@@ -42,6 +44,7 @@ export const markKeys: Record<string, MarkType> = {
   '8': 'state',
   '9': 'note',
   '0': 'count',
+  k: 'camera',
 }
 export const eventStates = { slow: '… yavaş', fail: '✕ hata', ok: '✓ tamam', none: 'Normal' } as const
 export type EventStateName = keyof typeof eventStates
@@ -68,6 +71,8 @@ export const markSchema = z
     // note: the pinned text; send: a short tag on the moving dot; count: the counter's name.
     text: z.string().max(40).optional(),
     value: z.number().int().min(-1e9).max(1e9).optional(),
+    // camera: how close, 1 (the whole diagram) to 2.5.
+    zoom: z.number().min(1).max(2.5).optional(),
   })
   .superRefine((m, ctx) => {
     const need = (ok: boolean, message: string) => ok || ctx.addIssue({ code: 'custom', message })
@@ -312,6 +317,8 @@ export function nextEvent(type: MarkType, marks: Mark[], d: Graph, t: number, ne
       : { ...m, node: node.id, row, state: 'run' }
   }
   const node = focused ?? d.nodes[0].id
+  // The camera alternates: in on the node in focus, then back out to the whole diagram.
+  if (type === 'camera') return last('camera')?.node ? m : { ...m, node, zoom: 1.6 }
   if (type === 'state') return { ...m, node, state: 'ok' }
   if (type === 'note') return { ...m, node, text: 'Not' }
   const prev = last('count')

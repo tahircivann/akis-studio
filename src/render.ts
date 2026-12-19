@@ -4,6 +4,16 @@ import { cameraFrame, demoTime, type DemoFrame } from './demo.ts'
 import { OrthographicCamera, Vector3, Object3D, CatmullRomCurve3, Vector2, Color } from 'three'
 import { pad, type Scene, type Kind } from './model.ts'
 import {
+  cameraRoom,
+  cameraShots,
+  frameView,
+  isRest,
+  project,
+  restView,
+  viewAt,
+  type View,
+} from './camera.ts'
+import {
   diagramFor,
   palette,
   portraitLayout,
@@ -21,6 +31,7 @@ import {
   listBoxes,
   listState,
   rowIcons,
+  subjectBox,
   type ListBox,
   type RowState,
 } from './diagram.ts'
@@ -750,6 +761,7 @@ function focusLayer(
   vertical: boolean,
   tag?: { x: number; y: number; w: number; h: number },
   list?: { x: number; y: number; w: number; h: number },
+  dimFrom?: number,
 ) {
   const n = ev.focus && at.get(ev.focus.node)
   if (!n) return
@@ -773,7 +785,7 @@ function focusLayer(
   }
   const w = r - x,
     h = b - y
-  const top = vertical ? 210 : 125
+  const top = dimFrom ?? (vertical ? 210 : 125)
   c.save()
   c.globalAlpha = 0.55 * ev.focus!.alpha
   c.fillStyle = t.bg
@@ -1321,6 +1333,21 @@ function along({ pts, len }: Track, u: number): P {
     pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f,
   ]
 }
+// Viewers who ask their system to reduce motion get camera cuts and no breathing zoom.
+const motionQuery =
+  typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
+export const reducedMotion = () => !!motionQuery?.matches
+// Where the title ends, so the camera keeps the diagram below it.
+function titleBottom(scene: Scene, time: number, vertical: boolean, look: Theme, nodes: number) {
+  if (!vertical) return 112
+  if (!nodes) return 0
+  const rows = lines(scene.title, 27).length
+  const step = Math.min(
+    58 * look.titleScale,
+    Math.floor(((label(scene, time) ? 110 : 148) * look.titleScale) / rows),
+  )
+  return 145 + step * (rows - 1) + 14
+}
 export function makeRenderer(canvas: HTMLCanvasElement) {
   const vertical = canvas.width < canvas.height
   const w = vertical ? 900 : 1600,
@@ -1330,8 +1357,20 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
   frame.width = canvas.width
   frame.height = canvas.height
   const base = frame.getContext('2d', { alpha: false })!
+  // The diagram and the title sit on their own transparent layers, so the camera can move the
+  // diagram while the background and the title stay put.
+  const sheet = () => {
+    const s = document.createElement('canvas')
+    s.width = canvas.width
+    s.height = canvas.height
+    return s
+  }
+  const diagramSheet = sheet(),
+    headSheet = sheet()
+  const dia = diagramSheet.getContext('2d')!
+  const head = headSheet.getContext('2d')!
   let last = ''
-  for (const ctx of [base, c]) {
+  for (const ctx of [base, c, dia, head]) {
     ctx.scale(canvas.width / w, canvas.height / h)
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
@@ -1414,6 +1453,12 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     ])
     if (last !== key) {
       last = key
+      for (const s of [dia, head]) {
+        s.save()
+        s.setTransform(1, 0, 0, 1, 0, 0)
+        s.clearRect(0, 0, canvas.width, canvas.height)
+        s.restore()
+      }
       base.save()
       if (vertical) {
         base.save()
@@ -1422,50 +1467,52 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         background(base, look)
         base.restore()
       } else background(base, look)
+      base.restore()
+      dia.save()
       if (thumb) {
-        base.translate(-40, 10)
-        base.scale(1.05, 1.05)
+        dia.translate(-40, 10)
+        dia.scale(1.05, 1.05)
       }
       if (box) {
-        base.translate(box[0], box[1])
-        base.scale(box[2], box[2])
+        dia.translate(box[0], box[1])
+        dia.scale(box[2], box[2])
       }
       // Groups sit behind everything else in the diagram.
       for (const g of groupBoxes(d, vertical, !!label(scene, time) || !!d.traffic?.length)) {
         const col = palette[g.hue]
-        base.save()
-        base.globalAlpha = 1
-        base.fillStyle = col + (g.depth ? '14' : '0d')
-        base.strokeStyle = col + '8c'
-        base.lineWidth = 2.5
-        base.setLineDash([12, 9])
-        base.beginPath()
-        base.roundRect(g.x, g.y, g.w, g.h, 22)
-        base.fill()
-        base.stroke()
-        base.setLineDash([])
+        dia.save()
+        dia.globalAlpha = 1
+        dia.fillStyle = col + (g.depth ? '14' : '0d')
+        dia.strokeStyle = col + '8c'
+        dia.lineWidth = 2.5
+        dia.setLineDash([12, 9])
+        dia.beginPath()
+        dia.roundRect(g.x, g.y, g.w, g.h, 22)
+        dia.fill()
+        dia.stroke()
+        dia.setLineDash([])
         if (!thumb) {
-          base.font = '700 ' + groupFont(vertical) + 'px Inter'
-          base.textAlign = 'left'
-          haloText(base, g.label, g.x + 20, g.y + groupFont(vertical) + 12, col, look.bg, g.w - 40)
+          dia.font = '700 ' + groupFont(vertical) + 'px Inter'
+          dia.textAlign = 'left'
+          haloText(dia, g.label, g.x + 20, g.y + groupFont(vertical) + 12, col, look.bg, g.w - 40)
         }
-        base.restore()
+        dia.restore()
       }
       edges.forEach(([a, b], i) => {
-        base.globalAlpha = cut[i] ? 0.13 : 1
-        link(base, a, b, 0, true)
+        dia.globalAlpha = cut[i] ? 0.13 : 1
+        link(dia, a, b, 0, true)
       })
-      base.globalAlpha = 1
+      dia.globalAlpha = 1
       nodes.forEach((n, i) => {
-        base.globalAlpha = d.nodes[i].faded ? 0.37 : 1
-        device(base, n, thumb || vertical, look.label, look.bg)
+        dia.globalAlpha = d.nodes[i].faded ? 0.37 : 1
+        device(dia, n, thumb || vertical, look.label, look.bg)
         if (vertical) {
-          base.textAlign = 'center'
-          base.fillStyle = look.label
-          base.font = '600 37px Inter'
+          dia.textAlign = 'center'
+          dia.fillStyle = look.label
+          dia.font = '600 37px Inter'
           // Derived layouts put the label under each node; the tuned preset layouts keep theirs.
           const say = (x: number, y: number, max: number) =>
-            haloText(base, n[5], x, y, look.label, look.bg, max)
+            haloText(dia, n[5], x, y, look.label, look.bg, max)
           if (!tuned) say(n[2], n[3] + 150 * n[4] + 30, 260)
           else if (nodes.length === 1) say(450, 1180, 340)
           else if (nodes.length === 4 && i >= 2) say(n[2], n[3] + 135, 300)
@@ -1474,60 +1521,109 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         const state = d.nodes[i].state
         // The state is also written out, so it does not rest on colour alone.
         if (state && !thumb) {
-          base.globalAlpha = 1
-          stateChip(base, stateNames[state], n[2], n[3] - 290 * n[4], n[1], look, vertical)
+          dia.globalAlpha = 1
+          stateChip(dia, stateNames[state], n[2], n[3] - 290 * n[4], n[1], look, vertical)
         }
       })
-      base.restore()
+      dia.restore()
       if (vertical) {
-        base.save()
-        base.textAlign = 'center'
-        base.font = '500 29px Mono'
-        base.fillStyle = look.number
-        base.fillText('—  ' + pad(index + 1) + '  —', 450, 97)
-        base.fillStyle = look.title
-        base.font = '800 52px Manrope'
+        head.save()
+        head.textAlign = 'center'
+        head.font = '500 29px Mono'
+        head.fillStyle = look.number
+        head.fillText('—  ' + pad(index + 1) + '  —', 450, 97)
+        head.fillStyle = look.title
+        head.font = '800 52px Manrope'
         const rows = lines(scene.title, 27),
           step = Math.min(
             58 * look.titleScale,
             Math.floor(((label(scene, time) ? 110 : 148) * look.titleScale) / rows.length),
           )
-        base.font = '800 ' + step * 0.88 + 'px Manrope'
-        rows.forEach((r, i) => base.fillText(r, 450, (nodes.length ? 145 : 687) + step * i, 802))
-        base.restore()
+        head.font = '800 ' + step * 0.88 + 'px Manrope'
+        rows.forEach((r, i) => head.fillText(r, 450, (nodes.length ? 145 : 687) + step * i, 802))
+        head.restore()
       } else if (scene.kind === 'text') {
-        glow(base, 800, 435, 510, blue, 0.16)
-        base.fillStyle = look.number
-        base.fillRect(750, 300, 100, 7)
-        base.fillStyle = look.title
-        base.textAlign = 'center'
-        base.font = '700 ' + Math.round(76 * look.titleScale) + 'px Manrope'
+        glow(head, 800, 435, 510, blue, 0.16)
+        head.fillStyle = look.number
+        head.fillRect(750, 300, 100, 7)
+        head.fillStyle = look.title
+        head.textAlign = 'center'
+        head.font = '700 ' + Math.round(76 * look.titleScale) + 'px Manrope'
         const parts =
           scene.title.length > 30
             ? scene.title.replace(/^(.{12,34})\s/, '$1\n').split('\n')
             : [scene.title]
-        parts.forEach((p, i) => base.fillText(p, 800, 450 + i * 100, 1400))
+        parts.forEach((p, i) => head.fillText(p, 800, 450 + i * 100, 1400))
       } else if (!thumb) {
-        base.textAlign = 'left'
-        base.font = '600 36px Mono'
-        base.fillStyle = look.number
-        base.fillText(pad(index + 1), 65, 98)
-        base.fillStyle = look.rule
-        base.fillRect(135, 65, 2.5, 41)
-        base.font = '700 ' + Math.round(45 * look.titleScale) + 'px Manrope'
-        base.fillStyle = look.title
-        base.fillText(scene.title || 'Başlıksız sahne', 166, 101, nodes.length === 4 ? 860 : 1320)
+        head.textAlign = 'left'
+        head.font = '600 36px Mono'
+        head.fillStyle = look.number
+        head.fillText(pad(index + 1), 65, 98)
+        head.fillStyle = look.rule
+        head.fillRect(135, 65, 2.5, 41)
+        head.font = '700 ' + Math.round(45 * look.titleScale) + 'px Manrope'
+        head.fillStyle = look.title
+        head.fillText(scene.title || 'Başlıksız sahne', 166, 101, nodes.length === 4 ? 860 : 1320)
       }
+    }
+    const status = !!label(scene, time) || !!d.traffic?.length
+    // Camera direction (S26): a zoom on the diagram layer only, inside the stage.
+    const shots = cameraShots(
+      marks ?? undefined,
+      d.nodes.map((n) => n.id),
+      { follow: !!d.camera?.follow, code },
+    )
+    const jump = !!d.camera?.cut || reducedMotion()
+    const room = cameraRoom(vertical, !!box, titleBottom(scene, time, vertical, look, nodes.length))
+    let view: View | null = null
+    if (shots.length) {
+      const index = new Map(d.nodes.map((n, i) => [n.id, i]))
+      const v = viewAt(
+        shots,
+        marks ?? undefined,
+        time,
+        (s) =>
+          frameView(
+            s.node === null ? null : subjectBox(d, index.get(s.node)!, vertical, status),
+            s.zoom,
+            room,
+          ),
+        restView(room.viewport),
+        jump,
+      )
+      if (!isRest(v, room.viewport)) view = v
     }
     c.save()
     const zoom =
-      thumb || vertical || d.camera?.breathe === false
+      thumb || vertical || d.camera?.breathe === false || shots.length || jump
         ? 1
         : 1 + 0.022 * (1 - Math.cos((2 * Math.PI * time) / scene.seconds))
     c.translate(800, 450)
     c.scale(zoom, zoom)
     c.translate(-800, -450)
     c.drawImage(frame, 0, 0, w, h)
+    // The box (code scenes) or the thumbnail framing, around the camera move.
+    const outer: Box | null = box ?? (thumb ? [-40, 10, 1.05] : null)
+    if (view) {
+      const r = restView(room.viewport),
+        s = room.stage
+      c.save()
+      if (outer) {
+        c.translate(outer[0], outer[1])
+        c.scale(outer[2], outer[2])
+      }
+      c.beginPath()
+      c.rect(s.x, s.y, s.w, s.h)
+      c.clip()
+      c.translate(r.x, r.y)
+      c.scale(view.z, view.z)
+      c.translate(-view.x, -view.y)
+      if (outer) {
+        c.scale(1 / outer[2], 1 / outer[2])
+        c.translate(-outer[0], -outer[1])
+      }
+    }
+    c.drawImage(diagramSheet, 0, 0, w, h)
     if (box) {
       c.save()
       c.translate(box[0], box[1])
@@ -1571,7 +1667,6 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       }
       c.globalAlpha = 1
     }
-    const status = !!label(scene, time) || !!d.traffic?.length
     const lists = d.nodes.some((n) => n.list) ? listBoxes(d, vertical, status) : []
     if (lists.length) listLayer(c, d, lists, events, look)
     if (events?.focus && !thumb) {
@@ -1584,6 +1679,8 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         vertical,
         labelBoxes(d, vertical, status)[i],
         lists.find((b) => b.node === i),
+        // Under the camera, the dimming starts where the stage does.
+        view ? view.y + (room.stage.y - restView(room.viewport).y) / view.z : undefined,
       )
     }
     if (!thumb) edgePills(c, d, edges, vertical, look)
@@ -1595,9 +1692,18 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       glow(c, x, 405, 260, green, 0.07)
     }
     if (box) c.restore()
+    if (view) c.restore()
+    c.drawImage(headSheet, 0, 0, w, h)
     c.restore()
     if (!thumb) {
-      if (code && box) codePanel(c, code, nodes, box, time, vertical, look)
+      // The code link points at the node where the camera shows it.
+      const seen: Node[] = view
+        ? nodes.map((n) => {
+            const [x, y] = project([n[2], n[3]], view!, room.viewport)
+            return [n[0], n[1], x, y, n[4] * view!.z, n[5]]
+          })
+        : nodes
+      if (code && box) codePanel(c, code, seen, box, time, vertical, look)
       if (scene.sim) simTag(c, vertical, look)
       if (stride > 1)
         tag(

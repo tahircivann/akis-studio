@@ -105,6 +105,20 @@ try {
       diagram: ledger(),
       marks: ledgerMarks(),
     })
+    // Camera direction: a close-up on one node, fully in by 2.5 s (S26).
+    scenes.push({
+      id: 'camera',
+      kind: 'flow',
+      seconds: 10,
+      notes: '',
+      title: 'Kamera · silme aracına yaklaş',
+      diagram: zones(),
+      marks: [
+        { id: 'f', type: 'focus', t: 0.5, node: 'tool' },
+        { id: 'k', type: 'camera', t: 0.5, node: 'tool', zoom: 1.8 },
+        { id: 'n', type: 'note', t: 1, node: 'tool', text: 'Önce kuru çalıştır' },
+      ],
+    })
     const sheets = {},
       prints = {}
     for (const look of themeIds)

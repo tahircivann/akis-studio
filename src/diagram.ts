@@ -160,8 +160,16 @@ export const diagramSchema = z
     edges: z.array(edgeSchema).max(limits.edges),
     // Optional hand-placed 9:16 positions, one per node. Without it the layout is derived.
     portrait: z.array(portraitSchema).max(limits.nodes).optional(),
-    // A slow zoom in and out over the scene. Off for still diagrams.
-    camera: z.object({ breathe: z.boolean() }).optional(),
+    // breathe: a slow zoom in and out over the scene, off for still diagrams.
+    // follow: focus events and code-line links also move the camera (camera.ts).
+    // cut: camera moves jump instead of gliding, as they do for viewers who reduce motion.
+    camera: z
+      .object({
+        breathe: z.boolean().optional(),
+        follow: z.boolean().optional(),
+        cut: z.boolean().optional(),
+      })
+      .optional(),
     // Many requests at once, generated as events (traffic.ts).
     traffic: z.array(flowSchema).max(limits.flows).optional(),
     groups: z.array(groupSchema).max(limits.groups).optional(),
@@ -567,6 +575,30 @@ export function nodeLabelBoxes(d: Diagram, vertical: boolean, status = false): B
     return textBox(n.label, p.x < 450 ? 661 : 226, p.y - 32, 37, 340)
   })
   return nodes
+}
+
+// What a camera shot on node i has to keep in view: the part, its state chip, its label and
+// its list. The renderer's focus frame draws the same body rectangle.
+export function subjectBox(d: Diagram, i: number, vertical: boolean, status = false): Box {
+  const p = positions(d, vertical, status)[i]
+  const s = p.scale
+  const parts: Box[] = [
+    { label: '', x: p.x - 175 * s - 18, y: p.y - 300 * s - 24, w: 350 * s + 36, h: 450 * s + 80 },
+  ]
+  const label = nodeLabelBoxes(d, vertical, status)[i]
+  if (label) parts.push(label)
+  const list = listBoxes(d, vertical, status).find((b) => b.node === i)
+  if (list) parts.push(list)
+  const x = Math.min(...parts.map((b) => b.x)),
+    y = Math.min(...parts.map((b) => b.y))
+  const pad = 16
+  return {
+    label: d.nodes[i].label,
+    x: x - pad,
+    y: y - pad,
+    w: Math.max(...parts.map((b) => b.x + b.w)) - x + pad * 2,
+    h: Math.max(...parts.map((b) => b.y + b.h)) - y + pad * 2,
+  }
 }
 
 export type GroupBox = Box & { id: string; hue: Hue; depth: number }

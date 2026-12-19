@@ -30,7 +30,15 @@ const steps = () => [
 ]
 
 test('S33: general event types next to the five request marks, all in one schema', () => {
-  assert.deepEqual(Object.keys(eventTypes), ['focus', 'send', 'state', 'note', 'count', 'step'])
+  assert.deepEqual(Object.keys(eventTypes), [
+    'focus',
+    'send',
+    'state',
+    'note',
+    'count',
+    'step',
+    'camera',
+  ])
   assert.deepEqual(Object.keys(markTypes), [...Object.keys(legacyTypes), ...Object.keys(eventTypes)])
   // Every request mark says what it means in the general vocabulary.
   assert.deepEqual(Object.keys(legacyAs), Object.keys(legacyTypes))
