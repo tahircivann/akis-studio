@@ -141,7 +141,8 @@ export function toYaml(p: Project): { text: string; media: Media } {
   const head =
     '# Akış Studio projesi. Ses ve demo dosyaları adla gösterilir.\n' +
     '# Olaylar: focus, send: a -> b, state + is, note + text, count + value, step + row + is, camera (+ zoom),\n' +
-    '# note: a -> b (bağlantıya), tone: info | warn | danger; terminal: cmd, out, ask + reply, exit.\n'
+    '# note: a -> b (bağlantıya), tone: info | warn | danger; terminal: cmd, out, ask + reply, exit.\n' +
+    '# notes (ya da say): sahnenin konuşma metni; altyazı ve süre önerisi buradan gelir.\n'
   return { text: head + doc.toString({ lineWidth: 0 }), media }
 }
 
@@ -260,6 +261,12 @@ export function fromYaml(
       : undefined
     const out: Raw = { notes: '', ...s, marks: events ?? s.marks }
     delete out.events
+    // `say` is the narration under its spoken name; it is the same field as notes.
+    if ('say' in s) {
+      if ('notes' in s) add([...at, 'say'], 'say ve notes aynı alan; yalnız birini yaz')
+      out.notes = s.say ?? ''
+      delete out.say
+    }
     if (s.diagram !== undefined)
       out.diagram = longDiagram(s.diagram, (p, text) => add([...at, 'diagram', ...p], text))
     const take = (name: unknown, key: string) => {

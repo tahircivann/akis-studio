@@ -2,6 +2,8 @@ import { demoTime } from './demo.ts'
 import { videoInput } from './demo-media.ts'
 import { type Scene, at, duration } from './model.ts'
 import { makeRenderer } from './render.ts'
+import { activeTicks } from './coverage.ts'
+import { cuesFromText, speechSpans } from './script.ts'
 const buffers = new Map<Blob, Promise<AudioBuffer>>()
 export function decode(blob: Blob) {
   if (!buffers.has(blob)) {
@@ -12,6 +14,16 @@ export function decode(blob: Blob) {
     )
   }
   return buffers.get(blob)!
+}
+// Captions from a scene's narration, timed to the speech in its recording when it has one.
+// Only the audio's loudness is used, on this device.
+export async function narrationCues(s: Scene) {
+  if (!s.notes.trim()) return []
+  if (!s.voice) return cuesFromText(s.notes, s.seconds)
+  const audio = await decode(s.voice)
+  const from = Math.round((s.trim || 0) * audio.sampleRate)
+  const pcm = audio.getChannelData(0).subarray(from, from + Math.round(s.seconds * audio.sampleRate))
+  return cuesFromText(s.notes, s.seconds, speechSpans(activeTicks(pcm, audio.sampleRate)))
 }
 export async function prepareVoice(file: Blob) {
   if (file.size > 80e6) throw Error('Bir ses kaydı en fazla 80 MB olabilir.')

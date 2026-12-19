@@ -2288,3 +2288,30 @@ dialog.wide .diagramEdit textarea.mono {
 .docDraft label {
   display: block;
 }
+.prompter span {
+  color: var(--muted, #8b93a7);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.prompter span.said {
+  color: #5d6578;
+}
+.prompter span.now {
+  color: inherit;
+  background: #38e7b51f;
+  box-shadow: 0 0 0 4px #38e7b51f;
+  border-radius: 6px;
+}
+.prompter small {
+  display: block;
+  margin-top: 16px;
+  font-size: 13px;
+  color: #8b93a7;
+}
+.scriptTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 13px;
+}

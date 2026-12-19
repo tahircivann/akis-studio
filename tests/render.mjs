@@ -180,6 +180,60 @@ try {
   assert.ok(hasAudio(join(dir, 'z', 'yedek-16x9.mp4')))
   assert.doesNotMatch(r.out, /Bulunamayan/)
 
+  // Captions from the narration (S40). Speech in the recording: 0.3–2.5 s and 4–7 s.
+  const c = join(dir, 'c')
+  mkdirSync(c)
+  const talk = wav(8)
+  for (let i = 0; i < 48000 * 8; i++) {
+    const t = i / 48000
+    const on = (t >= 0.3 && t < 2.5) || (t >= 4 && t < 7)
+    talk.writeInt16LE(on ? Math.round(Math.sin(i / 9) * 6000) : 0, 44 + i * 2)
+  }
+  writeFileSync(join(c, 'ses-01.wav'), talk)
+  writeFileSync(
+    join(c, 'metin.yaml'),
+    [
+      'name: Metinden altyazı',
+      'scenes:',
+      '  - title: Sesli',
+      '    kind: text',
+      '    seconds: 8',
+      '    voice: ses-01.wav',
+      '    say: Önce sayıyoruz. Sonra iki deponun sonucunu yan yana karşılaştırıyoruz.',
+      '  - title: Sessiz',
+      '    kind: flow',
+      '    seconds: 4',
+      '    say: ' + 'Bu sahnenin metni dört saniyeye sığmayacak kadar uzun bir anlatım. '.repeat(3),
+      '    events:',
+      '      - { t: 3.5, type: hold }',
+      '',
+    ].join('\n'),
+  )
+  r = run(join(c, 'metin.yaml'), '--format', '16x9', '--height', '720')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /Konuşma metninden altyazı · 2 sahne/)
+  assert.match(r.out, /Sahne 2 · metin ~\d+ sn, sahne 4 sn/)
+  const srt = readFileSync(join(c, 'metin.srt'), 'utf8')
+  // The second sentence starts when the second burst of speech starts.
+  assert.match(srt, /00:00:00,300 --> 00:00:0[23],\d+\nÖnce sayıyoruz\./)
+  assert.match(srt, /00:00:04,000 --> 00:00:07,000\nSonra iki deponun/)
+  r = run(join(c, 'metin.yaml'), '--format', '16x9', '--height', '720', '--fit', '--check')
+  assert.equal(r.code, 0, r.out)
+  assert.doesNotMatch(r.out, /metin ~/)
+  assert.doesNotMatch(r.out, /· 12 sn/)
+  r = run(
+    join(c, 'metin.yaml'),
+    '--format',
+    '16x9',
+    '--height',
+    '720',
+    '--no-say',
+    '--out',
+    join(c, 'yok'),
+  )
+  assert.equal(r.code, 0, r.out)
+  assert.ok(!existsSync(join(c, 'yok', 'metin.srt')))
+
   // Usage mistakes.
   assert.equal(run().code, 2)
   assert.equal(run(join(a, 'bolum.yaml'), '--format', 'kare').code, 2)

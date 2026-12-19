@@ -14,6 +14,8 @@
 //   --strict             Readability findings fail the run
 //   --force              Render even with privacy findings
 //   --check              Only check, write nothing
+//   --no-say             No captions made from the narration (notes / say)
+//   --fit                Scenes without a recording take the length their narration needs
 import { parseArgs } from 'node:util'
 import {
   createReadStream,
@@ -38,7 +40,9 @@ const usage = `Kullanım: npm run render -- <proje.yaml | proje.akis> [seçenekl
   --block <dosya>      Geçmemesi gereken adlar, her satıra bir ad
   --strict             Okunurluk bulgusu varsa hata ver
   --force              Gizlilik bulgusu olsa da üret
-  --check              Yalnızca denetle, dosya yazma`
+  --check              Yalnızca denetle, dosya yazma
+  --no-say             Konuşma metninden (notes / say) altyazı üretme
+  --fit                Kayıtsız sahnelerin süresini konuşma metnine göre ayarla`
 
 let args
 try {
@@ -56,6 +60,8 @@ try {
       strict: { type: 'boolean', default: false },
       force: { type: 'boolean', default: false },
       check: { type: 'boolean', default: false },
+      'no-say': { type: 'boolean', default: false },
+      fit: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   })
@@ -200,6 +206,27 @@ try {
           return { ...report, issues: String(e.message).split('\n') }
         }
       }
+      // Scenes without captions get them from their narration, timed to the recording if any.
+      // With --fit a scene without a recording first takes the time its narration needs.
+      const { narrationCues } = await import('/src/media.ts')
+      const { suggestSeconds, scaleMarks } = await import('/src/script.ts')
+      const { measuredWpm, defaultWpm } = await import('/src/plan.ts')
+      const wpm = measuredWpm(project.scenes) ?? project.plan?.wpm ?? defaultWpm
+      report.said = 0
+      report.pace = []
+      for (const [i, s] of project.scenes.entries()) {
+        if (!s.notes.trim()) continue
+        const need = suggestSeconds(s.notes, wpm)
+        if (!s.voice && job.fit && Math.abs(need - s.seconds) >= 1.5) {
+          s.marks = scaleMarks(s.marks, s.seconds, need)
+          s.seconds = need
+        } else if (!s.voice && need > s.seconds + 1.5)
+          report.pace.push('Sahne ' + (i + 1) + ' · metin ~' + need + ' sn, sahne ' + s.seconds + ' sn')
+        if (job.say && !s.cues?.length) {
+          s.cues = await narrationCues(s)
+          if (s.cues.length) report.said++
+        }
+      }
       report.privacy = checkProject(project, job.block)
       let scenes = styled(project, project.scenes)
       if (job.scene !== null) {
@@ -278,6 +305,8 @@ try {
       strict: o.strict,
       force: o.force,
       check: o.check,
+      say: !o['no-say'],
+      fit: o.fit,
       height: Number(o.height),
       formats: o.format === 'both' ? [false, true] : [o.format === '9x16'],
     },
@@ -288,6 +317,11 @@ try {
   } else {
     console.log(r.scenes + ' sahne · ' + r.seconds.toLocaleString('tr-TR') + ' sn')
     if (r.missing.length) console.log('Bulunamayan kayıtlar: ' + r.missing.join(', '))
+    if (r.said) console.log('Konuşma metninden altyazı · ' + r.said + ' sahne')
+    if (r.pace.length)
+      console.log(
+        'Metin sahneden uzun (altyazı hızlı akar; --fit ile süreyi uydur):\n  ' + r.pace.join('\n  '),
+      )
     if (r.privacy) {
       console.error('Gizlilik · ' + r.privacy + (o.force ? ' (--force ile yine de üretildi)' : ''))
       if (!o.force) code = 1
