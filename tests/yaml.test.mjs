@@ -195,5 +195,6 @@ test('S38: the README example stays valid', async () => {
   const r = fromYaml(example)
   assert.ok(r.ok, JSON.stringify(r.issues))
   assert.deepEqual(r.missing, ['ses-01.webm'])
-  assert.equal(r.project.scenes[0].marks.length, 7)
+  assert.equal(r.project.scenes[0].marks.length, 8)
+  assert.ok(r.project.scenes[0].marks.some((m) => m.type === 'camera' && m.node === 'db'))
 })

@@ -218,6 +218,18 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - Başlık ve arka plan yerinde duruyor; yalnızca diyagram katmanı hareket ediyor. Bunun için önbellekteki kare üç katmana ayrıldı (arka plan, diyagram, başlık). Önceki 92 kare birebir aynı kaldı.
 - Kare testi 96 kare: önceki 92 değişmedi, 4 yeni "kamera" karesi eklendi. 95 birim testi geçti. Tarayıcı uçtan uca, demo, gizlilik ve Shorts testleri de geçti. Hareketi azaltma tarayıcıda ayrıca denendi: çekimden bir kare sonra görüntü son kareyle aynı.
 
+## S39 · Komut satırından video üretimi
+
+- `npm run render -- bolum.yaml` (ya da `.akis`) stüdyoyu açmadan 16:9 ve 9:16 MP4'ü, SRT ve VTT altyazıyı üretiyor. Video, stüdyonun dışa aktarmasıyla aynı kodla görünmez bir tarayıcıda kodlanıyor.
+- YAML'ın adını verdiği kayıtlar aynı klasörde aranıyor; bulunamayanlar listeleniyor ve video sessiz üretiliyor. `.akis` yedeğindeki kayıtlar doğrudan kullanılıyor.
+- Seçenekler: `--out`, `--format`, `--height 720`, `--scene`, `--plain` (altyazısız video), `--sheet` (kare sayfaları), `--webm`, `--check`, `--strict`, `--force`.
+- Denetimler stüdyodakiyle aynı. YAML hataları satır numarasıyla yazılıyor ve video üretilmiyor. Gizlilik bulgusu varsa video üretilmiyor; `--force` ile geçiliyor. Okunurluk bulguları listeleniyor; `--strict` ile komut hata veriyor.
+- `--block adlar.txt` videoda geçmemesi gereken adları dosyadan alıyor; adlar ne komut geçmişine ne repoya giriyor.
+- Yerel sunucu yalnızca 127.0.0.1'de açılıyor. Sayfa yalnızca girdi dosyasını ve yanındaki `ses-NN` / `demo-NN` kayıtlarını okuyabiliyor; yalnızca girdinin adıyla başlayan çıktıları yazabiliyor.
+- Hız (bu ortamda): 11 saniyelik bir sahne iki formatta, 720p, 5 saniyede; 77 saniyelik 8 sahnelik proje yalnızca denetimle 6 saniyede. Playwright'ın tam Chromium'u ve headless shell'i ile H.264 üretimi denendi.
+- README'ye kullanım ve isteğe bağlı GitHub Actions örneği eklendi.
+- Yeni uçtan uca test (`npm run test:render`): YAML ve `.akis` girdisi, kayıtlı ve kayıtsız ses, altyazı dosyaları, kare sayfaları, satır numaralı YAML hatası, gizlilik ve yasaklı ad, `--force`, `--strict`, `--check` ve yanlış kullanım. 95 birim testi ve tarayıcı uçtan uca testleri geçti.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.
