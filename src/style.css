@@ -2261,3 +2261,30 @@ dialog.wide .diagramEdit textarea.mono {
   text-decoration: underline;
   cursor: pointer;
 }
+.docDraft {
+  margin: 0 0 12px;
+}
+.docDraft textarea {
+  width: 100%;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  height: 180px;
+}
+.docDraft .row {
+  justify-content: flex-start;
+}
+.docDraft .row {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.docDraft summary svg,
+.docDraft button svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.docDraft label {
+  display: block;
+}

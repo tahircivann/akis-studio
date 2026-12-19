@@ -5,28 +5,33 @@ import { toYaml, fromYaml, sceneAt } from './yaml'
 import { audit } from './readability'
 import { download } from './storage'
 import { Dialog, Art } from './ui'
+import { DocDraft } from './docdraft'
 
 // The whole project as one YAML text. Nothing changes until it is valid and applied.
 export function YamlPanel({
   project,
   extra,
+  model = '',
   close,
   apply,
 }: {
   project: Project
   extra: string
+  model?: string
   close: () => void
-  apply: (p: Project) => void
+  apply: (p: Project, blocked: string[]) => void
 }) {
   const start = useMemo(() => toYaml(project), [project])
   const [draft, write] = useState(start.text)
   const [cursor, move] = useState(0)
+  // Names a document draft replaced: they must not come back through the YAML either.
+  const [blocked, block] = useState<string[]>([])
   const result = useMemo(
     () => fromYaml(draft, start.media, { keep: project }),
     [draft, start.media, project],
   )
   const next = result.ok ? { ...result.project, updated: Date.now() } : null
-  const leak = next ? checkProject(next, extra) : ''
+  const leak = next ? checkProject(next, [extra, ...blocked].join('\n')) : ''
   const findings = next ? audit(styled(next, next.scenes)) : []
   const at = next ? Math.min(sceneAt(draft, cursor), next.scenes.length - 1) : 0
   const shown = next && styled(next, next.scenes)[at]
@@ -47,6 +52,14 @@ export function YamlPanel({
         Projenin tamamı tek dosyada: sahneler, diyagram, alanlar, trafik, olaylar, kod, altyazılar ve
         kartlar. Ses ve demo kayıtları adla gösterilir ve yerinde kalır. Geçersiz metin uygulanmaz.
       </p>
+      <DocDraft
+        extra={extra}
+        model={model}
+        done={(text, names) => {
+          write(text)
+          block(names)
+        }}
+      />
       <div className="diagramEdit">
         <label>
           Proje · YAML
@@ -146,7 +159,7 @@ export function YamlPanel({
           className="primary"
           disabled={!next || !!leak || draft === start.text}
           onClick={() => {
-            apply(next!)
+            apply(next!, blocked)
             close()
           }}
         >

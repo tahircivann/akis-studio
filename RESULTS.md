@@ -243,6 +243,16 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - Kare testi 100 kare: 4 yeni "terminal" karesi; kamera sahnesinin 9:16 karesi not yerleşimi nedeniyle değişti, diğer 95 kare aynı. 101 birim testi, tarayıcı uçtan uca, demo, gizlilik, Shorts ve komut satırı testleri geçti.
 - Bilinen sınır: 9:16'da terminal ve diyagram birlikteyken diyagram yarım ölçekte kalıyor; buradaki notlar küçük. S41'deki gerçek bölümde ele alınacak.
 
+## S37 · Belgeden taslak ve yerel model
+
+- `npm run draft -- belge.md` bir Markdown belgesinden stüdyoda açılan bir YAML projesi üretiyor; `--render` ile hemen video. Stüdyoda **YAML → Belgeden taslak** aynı işi yapıyor (GitHub Pages'te modelsiz, localhost'ta yerel modelle de).
+- Modelsiz dönüşüm: başlıklar sahne, `bash` blokları terminal (komut, çıktı, onay istemi ve cevabı, çıkış kodu), listeler adım listesi, `[!NOTE]`/`[!WARNING]`/`[!CAUTION]` ve `Not:`/`Uyarı:`/`Dikkat:` satırları bilgi, uyarı ve tehlike notu. Bir araç birden çok depoya gidiyorsa araç solda, depolar sağda üst üste diziliyor. Bölüm parça adı vermiyorsa önceki sahnenin parçaları sürüyor. Kod blokları sayılıyor, gösterilmiyor.
+- İç adlar: kod biçimindeki adlar (snake_case, nokta ve tireli adlar, CamelCase, büyük harfli sabitler, ters tırnak içindekiler) aynı biçimde genel adlarla değiştiriliyor; bayraklar (`--dry-run`), yaygın kısaltmalar ve uyarı işaretleri ad sayılmıyor. Asıl adlar yasaklı listeye giriyor: komut satırında render'a, stüdyoda ayarlardaki listeye ekleniyor.
+- Yerel model (Ollama `/api/chat`): bölüm başına bir istek, JSON şeması, sıcaklık 0, sabit tohum, 4096 bağlam, 15 dakika bellekte tutma. Model anlatımı ve parçaları seçiyor; konum, zaman, komut ve adımlar belgeden. Yanıt denetimi: şema, akış uçları, Türkçe, yönergeyi kopyalama, gizlilik, belgede olmayan sayı. Bir düzeltme turu, sonra belgeye dönüş. İçerik özetiyle önbellek. Kurulu modellerden tercih sırasıyla seçim; bulut modelleri ve 127.0.0.1 dışındaki adresler reddediliyor.
+- Testler: 10 yeni birim testi (ayrıştırma, adlar, yerleşim, model seçimi, yanıt denetimi, düzeltme turu ve önbellek); `npm run test:draft` sahte bir Ollama sunucusuyla 5 senaryo (modelsiz, iç adlar ve `--keep`, düzeltilen yanıt, uydurma sayının reddi, önbellekten ikinci çalıştırma, uzak adres, başlıksız belge). Tarayıcıda: yapıştırma, taslak, sahte yerel modelle yazım, uygulama ve değiştirilen adın sonradan YAML'da engellenmesi. 111 birim testi, 100 kare, tarayıcı uçtan uca, demo, gizlilik, Shorts ve komut satırı testleri geçti.
+- Örnek belge `examples/oturum-temizligi.md`: 4 bölüm, 2 komut, 3 adım, 3 uyarı → 5 sahnelik, 48 saniyelik taslak, okunurluk bulgusu yok. Modelsiz anlatım belgenin cümleleri olduğu için kısa; araç bunu "hedef için kısa" diye bildiriyor.
+- Gerçek bir modelle denenmedi: bu ortamdan model indirilemiyor. Model davranışı sahte sunucuyla, denetim ve düzeltme yolları birim testleriyle doğrulandı. Gerçek modelle ilk deneme S41'de.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.
@@ -251,6 +261,7 @@ Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için
 npm test
 npm run build
 npm run test:frames
+npm run test:draft
 npm run benchmark:traffic
 npm run e2e
 npm run test:shorts
