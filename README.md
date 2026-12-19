@@ -228,7 +228,10 @@ npm run render -- runbook.yaml
 | `bash`/`sh` bloğu, `$ komut` satırları | Terminal: komut, çıktı; `Ortam adını yaz: uretim` gibi satırlar onay istemi ve cevabı. |
 | Numaralı ya da madde listesi | Düğümün altında adım listesi; adımlar sırayla "sürüyor" ve "bitti" olur. |
 | `> [!NOTE]`, `> [!WARNING]`, `> [!CAUTION]`, `Not:`, `Uyarı:`, `Dikkat:` | Bilgi, uyarı ve tehlike notları. |
-| Veritabanı, önbellek, kuyruk, servis, araç… sözcükleri | Diyagramdaki parçalar. Bir bölüm parça adı vermiyorsa önceki sahnenin parçaları sürer. |
+| Veritabanı, önbellek, kuyruk, servis, araç… sözcükleri | Diyagramdaki parçalar. Bir bölüm parça adı vermiyorsa önceki sahnenin parçaları sürer; iki eski parçayı anıp en çok bir yenisini geçen bölümde de resim korunur. |
+| "yavaşlar", "çöker", "hata döner", "toparlanır", "devre kesici açılır/kapanır" | Fiilin yanındaki parça sarı, kırmızı ya da normal olur; anlatımda geçtiği anda. |
+| "üç kez … yirmi yedi istek", "10, 100, 1000" | Sayaç: 0 → 3 → 9 → 27. Sayı metinde yoksa sayaç da yok. |
+| "herkes", "aynı anda", "binlerce", "dalga" | Zincir boyunca yüzlerce istek; metin bir hata söylüyorsa hata orada, "rastgele/dağıt" geçiyorsa tekrar denemeler dağıtılır. Bir önceki sahnenin hatasını düzelten sahne aynı yükü yarım hatayla gösterir. |
 
 **İç adlar.** Kod gibi yazılmış adlar (`user_sessions_v2`, `OrderService`, `cache-main`, `MAX_ROWS`) belge okunmadan önce aynı biçimde genel adlarla değiştirilir (`tablo_a`, `ServisA`…). Eşleme yalnızca ekranda gösterilir, dosyaya yazılmaz; asıl adlar yasaklı listeye girer ve videoda geçerlerse üretim durur. Genel bir terimi korumak için `--keep dry-run,json_path`.
 
