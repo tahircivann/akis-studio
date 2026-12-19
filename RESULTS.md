@@ -230,6 +230,19 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - README'ye kullanım ve isteğe bağlı GitHub Actions örneği eklendi.
 - Yeni uçtan uca test (`npm run test:render`): YAML ve `.akis` girdisi, kayıtlı ve kayıtsız ses, altyazı dosyaları, kare sayfaları, satır numaralı YAML hatası, gizlilik ve yasaklı ad, `--force`, `--strict`, `--check` ve yanlış kullanım. 95 birim testi ve tarayıcı uçtan uca testleri geçti.
 
+## S36 · Terminal paneli ve uyarı notları
+
+- Yeni olay türü **terminal** (❯, kısayol T). Satır türleri: komut, çıktı, onay istemi (cevabıyla) ve çıkış kodu. YAML'da `cmd`, `out`, `ask` + `reply`, `exit` diye yazılıyor.
+- Terminal, kod panelinin yerinde duruyor; diyagram yanında (16:9) ya da altında (9:16). Komutlar saniyede en az 30 karakterle yazılıyormuş gibi görünüyor ve hiçbir satır 1,2 saniyeden uzun sürmüyor. Cevap, onay isteminden yarım saniye sonra yazılıyor. `typed: false` ile satır tek seferde geliyor. Sahne başında ve çıkış kodundan sonra yanıp sönen bir istem bekliyor. Hepsi zamanın saf fonksiyonu.
+- Çıkış kodu renge ek olarak simgeyle gösteriliyor: "✓ çıkış kodu 0" ya da "✕ çıkış kodu N". Uzun satırlar girintiyle kırılıyor; ekrana sığmayan eski satırlar yukarı kayıyor.
+- 9:16'da terminal yazısı 28 birim; 360 piksel genişlikte 11 pikselin üstünde.
+- Terminal metni hiçbir zaman çalıştırılmıyor. Kod paneli gibi gizli anahtar ve yasaklı ad denetiminden geçiyor; yollar ve bayraklar serbest.
+- Notlar genişledi: en çok 80 karakter, iki satıra kırılıyor, üç tür (ℹ bilgi, ⚠ uyarı, ⛔ tehlike; renge ek olarak simge). Not artık bir bağlantıya da iliştirilebiliyor (`note: a -> b`).
+- Not yerleşimi yeniden yazıldı: düğümler, etiketler, listeler, bağlantı etiketleri, grup başlıkları ve önceki notlar engel sayılıyor. Yakında boş yer yoksa not uzağa konup kesik çizgiyle bağlanıyor. Bu, kamera sahnesinde grup başlığının üstüne binen notu da düzeltti.
+- Okunurluk denetimi yeni bulgular veriyor: aynı sahnede kod paneli ve terminal; 9:16'da üç satırdan fazlasına kırılan terminal satırı; iki satıra sığmayan not. Kod sahnelerine uygulanan altyazı kuralları terminal sahnelerine de uygulanıyor.
+- Kare testi 100 kare: 4 yeni "terminal" karesi; kamera sahnesinin 9:16 karesi not yerleşimi nedeniyle değişti, diğer 95 kare aynı. 101 birim testi, tarayıcı uçtan uca, demo, gizlilik, Shorts ve komut satırı testleri geçti.
+- Bilinen sınır: 9:16'da terminal ve diyagram birlikteyken diyagram yarım ölçekte kalıyor; buradaki notlar küçük. S41'deki gerçek bölümde ele alınacak.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

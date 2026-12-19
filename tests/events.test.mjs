@@ -38,6 +38,7 @@ test('S33: general event types next to the five request marks, all in one schema
     'count',
     'step',
     'camera',
+    'term',
   ])
   assert.deepEqual(Object.keys(markTypes), [...Object.keys(legacyTypes), ...Object.keys(eventTypes)])
   // Every request mark says what it means in the general vocabulary.
@@ -49,7 +50,8 @@ test('S33: general event types next to the five request marks, all in one schema
   assert.equal(ok({ id: 'x', type: 'note', t: 1, text: 'a' }), false)
   assert.equal(ok({ id: 'x', type: 'count', t: 1, text: 'a' }), false)
   assert.equal(ok({ id: 'x', type: 'count', t: 1, text: 'a', value: 1.5 }), false)
-  assert.equal(ok({ id: 'x', type: 'note', t: 1, node: 'a', text: 'x'.repeat(41) }), false)
+  assert.equal(ok({ id: 'x', type: 'note', t: 1, node: 'a', text: 'x'.repeat(81) }), false)
+  assert.equal(ok({ id: 'x', type: 'send', t: 1, from: 'a', to: 'b', text: 'x'.repeat(41) }), false)
   // Old marks and backups parse unchanged.
   for (const m of backoffMarks()) assert.ok(ok(m))
 })
@@ -63,6 +65,8 @@ test('S33: the screen state is a pure function of the events and the time', () =
     states: {},
     notes: [],
     counts: [],
+    term: [],
+    cursor: null,
     frozen: false,
   })
   const a = eventState(m, 1 + travel / 2)

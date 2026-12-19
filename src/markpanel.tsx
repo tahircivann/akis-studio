@@ -16,6 +16,11 @@ import {
   eventIssues,
   walkthrough,
   sortMarks,
+  noteTones,
+  termLines,
+  textLimits,
+  type NoteTone,
+  type TermLine,
 } from './marks'
 import { diagramFor, rowNames, type RowState } from './diagram'
 import { sceneMarks } from './render'
@@ -64,8 +69,9 @@ export function MarkPanel({
       <p>
         Kayıt veya oynatma sırasında tuşlarla işaret bırak. İstek senaryosu: 1 İstek, 2 Zaman aşımı, 3
         Tekrar, 4 Başarılı yanıt, 5 Dondur. Genel olaylar: 6 Odak (sıradaki düğüm), 7 Veri akışı
-        (sıradaki bağlantı), 8 Durum, 9 Not, 0 Sayaç, K Kamera (önce yaklaş, sonra geniş plan).
-        İşaretleri şeritte sürükleyerek taşı. Ses ve altyazı yerinde kalır.
+        (sıradaki bağlantı), 8 Durum, 9 Not, 0 Sayaç, K Kamera (önce yaklaş, sonra geniş plan), T
+        Terminal (komut, sonra çıktı). İşaretleri şeritte sürükleyerek taşı. Ses ve altyazı yerinde
+        kalır.
       </p>
       <Strip
         scene={scene}
@@ -239,6 +245,7 @@ const glyph: Partial<Record<MarkType, string>> = {
   note: '✎',
   count: '#',
   camera: '⌖',
+  term: '❯',
 }
 // The fields an event needs: its node, its edge, its state, its text and its value.
 function Fields({
@@ -257,13 +264,87 @@ function Fields({
   if (!isEvent(m.type)) return <span className="markFields" />
   return (
     <span className="markFields">
-      {(m.type === 'focus' || m.type === 'state' || m.type === 'note') && (
+      {(m.type === 'focus' || m.type === 'state') && (
         <Select
           label="Düğüm"
           value={m.node ?? ''}
           options={m.type === 'focus' ? { '': 'Odağı kaldır', ...names } : names}
           onChange={(node) => set({ node: node || undefined })}
         />
+      )}
+      {m.type === 'note' && (
+        <>
+          <Select
+            label="Yer"
+            value={m.node ?? m.from + '>' + m.to}
+            options={{ ...names, ...routes }}
+            onChange={(v) => {
+              const [from, to] = v.split('>')
+              set(to ? { node: undefined, from, to } : { node: v, from: undefined, to: undefined })
+            }}
+          />
+          <Select
+            label="Not türü"
+            value={m.tone ?? 'warn'}
+            options={noteTones}
+            onChange={(tone) => set({ tone: tone as NoteTone })}
+          />
+        </>
+      )}
+      {m.type === 'term' && (
+        <>
+          <Select
+            label="Satır"
+            value={m.line ?? 'cmd'}
+            options={termLines}
+            onChange={(line) =>
+              set(
+                line === 'exit'
+                  ? { line: 'exit', value: m.value ?? 0, text: undefined, reply: undefined }
+                  : {
+                      line: line as TermLine,
+                      text: m.text || 'komut',
+                      reply: line === 'ask' ? (m.reply ?? '') : undefined,
+                    },
+              )
+            }
+          />
+          {m.line !== 'exit' && (
+            <input
+              className="markText"
+              aria-label={termLines[m.line ?? 'cmd']}
+              maxLength={textLimits.term}
+              spellCheck={false}
+              value={m.text ?? ''}
+              onChange={(e) => set({ text: e.target.value }, 'text' + m.id)}
+            />
+          )}
+          {m.line === 'ask' && (
+            <input
+              aria-label="Cevap"
+              placeholder="Cevap"
+              maxLength={textLimits.reply}
+              value={m.reply ?? ''}
+              onChange={(e) => set({ reply: e.target.value }, 'reply' + m.id)}
+            />
+          )}
+          {m.line === 'exit' && (
+            <input
+              aria-label="Çıkış kodu"
+              type="number"
+              step="1"
+              min="0"
+              max="255"
+              value={m.value ?? 0}
+              onChange={(e) =>
+                set(
+                  { value: Math.max(0, Math.min(255, Math.round(+e.target.value || 0))) },
+                  'value' + m.id,
+                )
+              }
+            />
+          )}
+        </>
       )}
       {m.type === 'camera' && (
         <>
@@ -342,7 +423,7 @@ function Fields({
           className="markText"
           aria-label={m.type === 'count' ? 'Sayaç adı' : m.type === 'note' ? 'Not' : 'Akış etiketi'}
           placeholder={m.type === 'send' ? 'Etiket (isteğe bağlı)' : ''}
-          maxLength={40}
+          maxLength={m.type === 'note' ? textLimits.note : textLimits.other}
           value={m.text ?? ''}
           onChange={(e) => set({ text: e.target.value }, 'text' + m.id)}
         />

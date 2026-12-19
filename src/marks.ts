@@ -20,6 +20,7 @@ export const eventTypes = {
   count: 'Sayaç',
   step: 'Adım',
   camera: 'Kamera',
+  term: 'Terminal',
 } as const
 export const markTypes = { ...legacyTypes, ...eventTypes } as const
 export type MarkType = keyof typeof markTypes
@@ -45,9 +46,17 @@ export const markKeys: Record<string, MarkType> = {
   '9': 'note',
   '0': 'count',
   k: 'camera',
+  t: 'term',
 }
 export const eventStates = { slow: '… yavaş', fail: '✕ hata', ok: '✓ tamam', none: 'Normal' } as const
 export type EventStateName = keyof typeof eventStates
+// Terminal lines: a typed command, its output, a question with the typed answer, the exit code.
+export const termLines = { cmd: 'Komut', out: 'Çıktı', ask: 'Onay istemi', exit: 'Çıkış kodu' } as const
+export type TermLine = keyof typeof termLines
+// A note says what kind of remark it is with a symbol as well as a colour.
+export const noteTones = { info: 'ℹ Bilgi', warn: '⚠ Uyarı', danger: '⛔ Tehlike' } as const
+export type NoteTone = keyof typeof noteTones
+export const textLimits = { note: 80, term: 120, reply: 60, other: 40 }
 const id = z.string().min(1).max(40)
 export const markSchema = z
   .object({
@@ -56,7 +65,7 @@ export const markSchema = z
     type: z.enum(Object.keys(markTypes) as [MarkType, ...MarkType[]]),
     // focus, state, note: the node. A focus without a node clears the focus.
     node: id.optional(),
-    // send: the edge, in either direction.
+    // send: the edge, in either direction. note: the edge it is pinned to, instead of a node.
     from: id.optional(),
     to: id.optional(),
     // state: a node state; step: a list row state (diagram.ts rowStates).
@@ -68,8 +77,15 @@ export const markSchema = z
       .optional(),
     // step: the list row, counted from 1.
     row: z.number().int().min(1).max(12).optional(),
-    // note: the pinned text; send: a short tag on the moving dot; count: the counter's name.
-    text: z.string().max(40).optional(),
+    // note: the pinned text; send: a short tag on the moving dot; count: the counter's name;
+    // term: the line itself.
+    text: z.string().max(textLimits.term).optional(),
+    // note: info, warning or danger.
+    tone: z.enum(Object.keys(noteTones) as [NoteTone, ...NoteTone[]]).optional(),
+    // term: what kind of line, the answer typed at a question, and whether it is typed out.
+    line: z.enum(Object.keys(termLines) as [TermLine, ...TermLine[]]).optional(),
+    reply: z.string().max(textLimits.reply).optional(),
+    typed: z.boolean().optional(),
     value: z.number().int().min(-1e9).max(1e9).optional(),
     // camera: how close, 1 (the whole diagram) to 2.5.
     zoom: z.number().min(1).max(2.5).optional(),
@@ -84,7 +100,17 @@ export const markSchema = z
         !!m.node && !!m.row && rowStates.includes(m.state as RowState),
         'Adım için düğüm, satır ve satır durumu gerekli',
       )
-    if (m.type === 'note') need(!!m.node, 'Not için düğüm gerekli')
+    if (m.type === 'note') {
+      need(!!m.node || (!!m.from && !!m.to), 'Not için düğüm ya da bağlantı gerekli')
+      need((m.text?.length ?? 0) <= textLimits.note, 'Not en çok ' + textLimits.note + ' karakter')
+    }
+    if ((m.type === 'send' || m.type === 'count') && (m.text?.length ?? 0) > textLimits.other)
+      need(false, 'Metin en çok ' + textLimits.other + ' karakter')
+    if (m.type === 'term') {
+      need(!!m.line, 'Terminal satırının türü gerekli')
+      need(m.line !== 'exit' || m.value !== undefined, 'Çıkış kodu için değer gerekli')
+      need(m.line === 'exit' || !!m.text?.trim(), 'Terminal satırı için metin gerekli')
+    }
     if (m.type === 'count')
       need(!!m.text?.trim() && m.value !== undefined, 'Sayaç için ad ve değer gerekli')
   })
@@ -201,7 +227,24 @@ export function diagramState(input: Mark[] | undefined, time: number): DiagramSt
 export const firstFrame = (t: number, fps = 30) => Math.ceil(round(t * fps) - 1e-6)
 
 // ---- General events ----
-export type Note = { node: string; text: string; alpha: number }
+// A note is pinned to a node, or to an edge when node is empty.
+export type Note = {
+  node: string
+  edge: { from: string; to: string } | null
+  text: string
+  tone: NoteTone
+  alpha: number
+}
+// A terminal line as far as it has appeared: shown and replyShown count typed characters.
+export type Term = {
+  line: TermLine
+  text: string
+  reply: string
+  value: number
+  shown: number
+  replyShown: number
+  alpha: number
+}
 export type Send = { from: string; to: string; u: number; text: string }
 export type Count = { label: string; value: number; shown: number }
 export type EventState = {
@@ -212,9 +255,21 @@ export type EventState = {
   states: Record<string, EventStateName>
   notes: Note[]
   counts: Count[]
+  term: Term[]
+  // Where the blinking cursor is: after the last line, on a new prompt, or nowhere.
+  cursor: 'end' | 'prompt' | null
   frozen: boolean
 }
 const fade = 0.35
+// Typing: at least 30 characters a second, and no line takes longer than 1.2 s. An answer to a
+// question starts half a second after it.
+export const typing = { rate: 30, longest: 1.2, think: 0.5 }
+export const typedCount = (text: string, since: number) =>
+  since <= 0
+    ? 0
+    : Math.min(text.length, Math.floor(since * Math.max(typing.rate, text.length / typing.longest)))
+export const noteKey = (m: { node?: string; from?: string; to?: string }) =>
+  m.node ?? (m.from ?? '') + '>' + (m.to ?? '')
 const ease = (x: number) => {
   const v = Math.max(0, Math.min(1, x))
   return v * v * (3 - 2 * v)
@@ -238,7 +293,8 @@ export function eventState(input: Mark[] | undefined, time: number): EventState 
   let focus: EventState['focus'] = null
   const states: Record<string, EventStateName> = {}
   const steps: Record<string, { row: number; state: RowState }[]> = {}
-  const notes = new Map<string, { text: string; t: number }>()
+  const notes = new Map<string, { text: string; t: number; tone: NoteTone; edge: Note['edge'] }>()
+  const term: Term[] = []
   const counts = new Map<string, { value: number; from: number; t: number }>()
   const sends: Send[] = []
   for (const m of marks) {
@@ -248,8 +304,28 @@ export function eventState(input: Mark[] | undefined, time: number): EventState 
     else if (m.type === 'step')
       (steps[m.node!] ??= []).push({ row: m.row!, state: m.state as RowState })
     else if (m.type === 'note') {
-      if (m.text?.trim()) notes.set(m.node!, { text: m.text.trim(), t: m.t })
-      else notes.delete(m.node!)
+      const key = noteKey(m)
+      if (m.text?.trim())
+        notes.set(key, {
+          text: m.text.trim(),
+          t: m.t,
+          tone: m.tone ?? 'warn',
+          edge: m.node ? null : { from: m.from!, to: m.to! },
+        })
+      else notes.delete(key)
+    } else if (m.type === 'term') {
+      const text = m.line === 'exit' ? '' : (m.text ?? '')
+      const reply = m.line === 'ask' ? (m.reply ?? '') : ''
+      const typed = m.typed !== false
+      term.push({
+        line: m.line!,
+        text,
+        reply,
+        value: m.value ?? 0,
+        shown: m.line === 'cmd' && typed ? typedCount(text, since) : text.length,
+        replyShown: !reply ? 0 : typed ? typedCount(reply, since - typing.think) : reply.length,
+        alpha: m.line === 'cmd' && typed ? 1 : ease(since / 0.2),
+      })
     } else if (m.type === 'count') {
       const label = m.text!.trim()
       const before = counts.get(label)
@@ -262,7 +338,24 @@ export function eventState(input: Mark[] | undefined, time: number): EventState 
     steps,
     sends,
     states,
-    notes: [...notes].map(([node, n]) => ({ node, text: n.text, alpha: ease((now - n.t) / fade) })),
+    notes: [...notes].map(([key, n]) => ({
+      node: n.edge ? '' : key,
+      edge: n.edge,
+      text: n.text,
+      tone: n.tone,
+      alpha: ease((now - n.t) / fade),
+    })),
+    term,
+    // Before the first line, a terminal scene shows an empty prompt waiting for input.
+    cursor: !term.length
+      ? all.some((m) => m.type === 'term')
+        ? 'prompt'
+        : null
+      : ['cmd', 'ask'].includes(term.at(-1)!.line)
+        ? 'end'
+        : term.at(-1)!.line === 'exit'
+          ? 'prompt'
+          : null,
     counts: [...counts].map(([label, c]) => ({
       label,
       value: c.value,
@@ -272,6 +365,7 @@ export function eventState(input: Mark[] | undefined, time: number): EventState 
     frozen: held !== null,
   }
 }
+export const sceneHasTerminal = (marks: Mark[] | undefined) => !!marks?.some((m) => m.type === 'term')
 export const hasEvents = (marks: Mark[] | undefined) => !!marks?.some((m) => isEvent(m.type))
 export const hasLegacy = (marks: Mark[] | undefined) =>
   !!marks?.some((m) => !isEvent(m.type) && m.type !== 'hold')
@@ -283,6 +377,15 @@ type Graph = {
 // Shortcut keys add a sensible next event: the next node, the next edge, the focused node.
 export function nextEvent(type: MarkType, marks: Mark[], d: Graph, t: number, newId: string): Mark {
   const m: Mark = { id: newId, type, t }
+  // A command, then its output, then the next command. A terminal needs no diagram.
+  if (type === 'term') {
+    const prev = sortMarks(marks)
+      .filter((k) => k.t <= t && k.type === 'term')
+      .pop()
+    return prev?.line === 'cmd'
+      ? { ...m, line: 'out', text: 'Çıktı' }
+      : { ...m, line: 'cmd', text: 'komut' }
+  }
   if (!isEvent(type) || !d.nodes.length) return m
   const before = sortMarks(marks).filter((k) => k.t <= t)
   const last = (k: MarkType) => before.filter((x) => x.type === k).pop()
@@ -336,11 +439,12 @@ export function eventIssues(marks: Mark[] | undefined, d: Graph): string[] {
       if (!rows) out.push('Adım · "' + m.node + '" düğümünde liste yok')
       else if (m.row! > rows) out.push('Adım · "' + m.node + '" listesinde ' + m.row + '. satır yok')
     }
-    if (
-      m.type === 'send' &&
-      !d.edges.some((e) => (e.from === m.from && e.to === m.to) || (e.from === m.to && e.to === m.from))
-    )
+    const edge = () =>
+      d.edges.some((e) => (e.from === m.from && e.to === m.to) || (e.from === m.to && e.to === m.from))
+    if (m.type === 'send' && !edge())
       out.push('Veri akışı · ' + m.from + ' → ' + m.to + ' bağlantısı yok')
+    if (m.type === 'note' && !m.node && !edge())
+      out.push('Not · ' + m.from + ' → ' + m.to + ' bağlantısı yok')
   }
   return out
 }

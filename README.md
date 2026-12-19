@@ -118,6 +118,22 @@ cards:
   - { q: Neden önce kuru çalıştırma?, a: Silinecekleri önce görmek için. }
 ```
 
+### Terminal ve uyarı notları
+
+Komut satırı araçlarını anlatırken terminal satırları olay olarak yazılır. Terminal, kod panelinin yerinde durur; komutlar yazılıyormuş gibi görünür, onay isteminden yarım saniye sonra cevap yazılır, çıkış kodundan sonra yeni bir istem bekler. Metin hiçbir zaman çalıştırılmaz; gizli anahtar ve yasaklı ad denetiminden geçer.
+
+```yaml
+    events:
+      - { t: 0.3, cmd: "temizle --kuru" }                 # typed: false ile tek seferde
+      - { t: 1.2, out: "Veritabanı · 860 satır silinecek" }
+      - { t: 1.8, ask: "Ortam adını yaz:", reply: uretim }
+      - { t: 3.0, exit: 0 }                                # 0 dışında kırmızı ✕
+      - { t: 1.0, note: tool -> db, text: Sayılar farklıysa araç durur, tone: danger }
+      - { t: 4.0, note: db, text: Silinenler geri gelmez } # tone: info, warn (varsayılan), danger
+```
+
+Not en çok 80 karakterdir ve iki satıra kırılır. Bir düğüme ya da bağlantıya iliştirilir; boş yer bulamazsa uzağa konup kesik bir çizgiyle bağlanır.
+
 ## Komut satırından video
 
 YAML ya da `.akis` dosyası, stüdyoyu açmadan tek komutla videoya dönüşür. Komut, stüdyonun dışa aktarmasıyla aynı kodu görünmez bir tarayıcıda çalıştırır. Yerel sunucu yalnızca 127.0.0.1'de açılır; hiçbir dosya bilgisayardan çıkmaz.
