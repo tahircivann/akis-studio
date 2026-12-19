@@ -7,6 +7,7 @@ import { type Item } from './diagram.ts'
 import { textLimits, type NoteTone } from './marks.ts'
 import { noteChars } from './readability.ts'
 import { defaultWpm, speakSeconds, target, words } from './plan.ts'
+import { counting, statesOf, trafficOf, when, type Before } from './animate.ts'
 
 export type Warning = { tone: NoteTone; text: string }
 export type Shell = { line: 'cmd' | 'out' | 'ask'; text: string; reply?: string }
@@ -279,7 +280,8 @@ export const roles: [RegExp, Item, string][] = [
   [/\bapi\b|sunucu|server|servis|service|backend/i, 'rack', 'Servis'],
   [/işçi|worker|\bjob|görev|batch|toplu/i, 'worker', 'İşçi'],
   [/kilit|\block|mutex/i, 'lock', 'Kilit'],
-  [/cron|zamanla|saat|schedule|\bttl\b|bekle/i, 'clock', 'Zamanlayıcı'],
+  // "bekle" (wait) is not here: a waiting client is not a scheduler.
+  [/cron|zamanla|saat|schedule|\bttl\b/i, 'clock', 'Zamanlayıcı'],
   [/terminal|komut|\bcli\b|araç|\btool|script|betik/i, 'terminal', 'Araç'],
   [/dosya|\bfile|bucket|depolama|storage|yedek|backup|\blog/i, 'file', 'Dosya'],
   [/bulut|cloud|\bgcp\b|\baws\b|azure/i, 'cloud', 'Bulut'],
@@ -315,12 +317,28 @@ export function partsOf(text: string, shell: boolean, before?: Part[]): Part[] {
     .filter((p, i, all) => all.findIndex((q) => q.item === p.item) === i)
   if (shell && !found.some((p) => p.item === 'terminal'))
     found.unshift({ item: 'terminal', label: 'Araç', at: -1 })
+  // A section that names at least two parts already on screen, and at most one new one in
+  // passing ("the queue grows"), keeps the whole picture: the story moves on, the diagram stays.
+  const old = before ? found.filter((p) => before.some((b) => b.item === p.item)).length : 0
+  if (
+    before &&
+    before.length > 2 &&
+    old >= 2 &&
+    found.length - old <= 1 &&
+    (!shell || before.some((p) => p.item === 'terminal'))
+  )
+    return before
   if (found.length < 2 && before && before.length >= 2) {
     if (!shell || before.some((p) => p.item === 'terminal')) return before
     const tool: Part = { id: 'terminal', item: 'terminal', label: 'Araç' }
     return [tool, ...before].slice(0, 4)
   }
-  const parts = found.slice(0, 4).map(({ item, label }) => ({ id: item, item, label }))
+  // A part seen before keeps its name ("Sipariş servisi" stays, not a bare "Servis").
+  const parts = found.slice(0, 4).map(({ item, label }) => ({
+    id: item,
+    item,
+    label: before?.find((b) => b.item === item)?.label ?? label,
+  }))
   if (!parts.length) parts.push({ id: 'terminal', item: 'terminal', label: 'Araç' })
   if (parts.length === 1 && parts[0].item !== 'data')
     parts.push({ id: 'data', item: 'data', label: 'Veritabanı' })
@@ -377,10 +395,12 @@ export function narration(s: Section) {
 }
 
 // One section → one scene in the YAML short form. `look` is what a model may change.
-export function sectionScene(s: Section, look: SceneLook = {}, before?: Part[]) {
+export function sectionScene(s: Section, look: SceneLook = {}, before?: Part[], prior: Before = {}) {
   const notes = look.narration ?? narration(s)
   const text = [s.title, ...s.prose, ...s.steps, ...s.warnings.map((w) => w.text)].join(' ')
   let parts = look.parts ?? partsOf(text, s.shell.length > 0, before)
+  // The next scene continues from the parts in story order, not as this scene arranges them.
+  const story = parts
   const listed = s.steps.slice(0, 6)
   const shell = s.shell.slice(0, 8)
   // A list goes on the first part that does the work, below it.
@@ -408,7 +428,7 @@ export function sectionScene(s: Section, look: SceneLook = {}, before?: Part[]) 
   const flow =
     look.flow ??
     parts.slice(1).map((_, i) => ({
-      from: star ? 1 : i + 1,
+      from: star || parts !== story ? 1 : i + 1,
       to: i + 2,
       text: undefined as string | undefined,
     }))
@@ -448,6 +468,32 @@ export function sectionScene(s: Section, look: SceneLook = {}, before?: Part[]) 
       ...(f.text ? { text: cut(f.text, textLimits.other - 4) } : {}),
     }),
   )
+  // What the prose says happens: states, a counter and a crowd of requests (animate.ts).
+  const said = [...s.prose, ...s.warnings.map((w) => w.text)].join(' ')
+  const at = (p: Part, sentence: string) => {
+    const hits = roles
+      .filter((r) => r[1] === p.item)
+      .map((r) => find(r[0], sentence))
+      .filter((n) => n >= 0)
+    return hits.length ? Math.min(...hits) : -1
+  }
+  const counter = counting(said)
+  if (counter) {
+    const t0 = Math.min(seconds - 1 - 1.5 * counter.values.length, when(notes, counter.phrase, seconds))
+    const label = counter.label
+    if (t0 >= 0.5) {
+      events.push({ t: round(t0), count: label, value: 0 })
+      counter.values.forEach((value, i) =>
+        events.push({ t: round(t0 + 1 + 1.5 * i), count: label, value }),
+      )
+    }
+  }
+  const chain = !star && parts === story && flow.every((f, i) => f.from === i + 1 && f.to === i + 2)
+  // Requests fail where the text says something fails, else at the end of the chain.
+  const states = statesOf(said, parts, at, notes, seconds)
+  const broken = states.filter((e) => e.is === 'fail').pop()?.state
+  const crowd = shell.length ? null : trafficOf(said, parts, chain, notes, seconds, prior, broken)
+  for (const e of states) events.push(e)
   s.warnings.slice(0, 2).forEach((w, i) => {
     // A warning stays on screen for the last part of the scene, next to the part it is about.
     const about =
@@ -467,10 +513,12 @@ export function sectionScene(s: Section, look: SceneLook = {}, before?: Part[]) 
     kind: 'flow',
     seconds,
     notes: cut(notes, 2400),
-    diagram: { nodes, edges },
+    diagram: crowd
+      ? { nodes, edges, camera: { breathe: false }, traffic: [crowd.flow] }
+      : { nodes, edges },
     events,
   }
-  return { scene, parts }
+  return { scene, parts: story, fail: crowd?.fail }
 }
 
 // The whole document → a project. The opening states the promise; cards are taken from warnings and steps.
@@ -490,9 +538,11 @@ export function draftFromOutline(o: Outline, looks: (SceneLook | undefined)[] = 
     },
   ]
   let before: Part[] | undefined
+  let prior: Before = {}
   for (const [i, s] of o.sections.slice(0, 12).entries()) {
-    const scene = sectionScene(s, looks[i], before)
+    const scene = sectionScene(s, looks[i], before, prior)
     before = scene.parts
+    prior = { fail: scene.fail }
     scenes.push(scene.scene)
   }
   const cards: { q: string; a: string }[] = []
@@ -510,7 +560,14 @@ export function toDraftYaml(d: Draft, head = '') {
   const doc = new Document(d)
   // Short rows stay on one line, as in a saved project (yaml.ts).
   d.scenes.forEach((_, i) => {
-    for (const path of [['events'], ['diagram', 'nodes'], ['diagram', 'edges']]) {
+    const camera = doc.getIn(['scenes', i, 'diagram', 'camera'], true)
+    if (isMap(camera)) camera.flow = true
+    for (const path of [
+      ['events'],
+      ['diagram', 'nodes'],
+      ['diagram', 'edges'],
+      ['diagram', 'traffic'],
+    ]) {
       const n = doc.getIn(['scenes', i, ...path], true)
       if (!isSeq(n)) continue
       for (const item of n.items) if (isMap(item) && !item.has('list')) item.flow = true

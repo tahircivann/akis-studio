@@ -295,6 +295,19 @@ Testler: 2 yeni birim testi (ağ geçidi, devre kesici, adı geçen servis, büy
 
 Bekleyenler: seslendirme, kanala yükleme ve bir hafta sonra YouTube Studio'dan izlenme süresi ve izleyici tutma. Sayılar gelmeden yazılmayacak.
 
+## S42 · Taslak hazır animasyonları seçiyor
+
+- Belgedeki cümleler artık hazır animasyonlara dönüşüyor (`src/animate.ts`, model gerekmez):
+  - **Durum:** "yavaşlar", "hata döner", "çöker", "toparlanır" gibi fiiller, cümlede fiile en yakın parçanın rengini değiştiriyor. "Zaman aşımına düşen istek" parçayı düşürmüyor. Devre kesici "açılır" deyince kırmızı, "kapanır" deyince normal oluyor.
+  - **Sayaç:** büyüyen bir dizi ("10, 100, 1000") ya da çarpılan denemeler ("her katman üç kez … yirmi yedi istek" → 0, 3, 9, 27). Sayılar rakamla ya da Türkçe sözcükle okunuyor; "yüzde on" ve tek başına "bir" sayılmıyor.
+  - **Trafik:** "herkes, aynı anda, binlerce, dalga" geçen ve parçaları zincir olan sahne yüzlerce istek alıyor. Hata, metnin bir şeyin düştüğünü söylediği parçada. "Rastgele/dağıt" geçiyorsa tekrar denemeler dağıtılıyor. Önceki sahnenin hatasını düzelten sahne aynı yükü yarım hatayla gösteriyor. Metin hata söylemiyorsa hata uydurulmuyor.
+  - Her animasyon, anlatımda geçtiği anda başlıyor (metindeki yeri, okuma hızıyla zamana çevriliyor).
+- Resim sahneler arasında korunuyor: iki eski parçayı anıp en çok bir yeni parçayı geçen bölüm, önceki dört parçalı zinciri sürdürüyor ("Kuyruk uzar" diye yeni bir kuyruk çizilmiyor). Daha önce görülen parça adını koruyor ("Sipariş servisi" yerine çıplak "Servis" yazılmıyor).
+- Düzeltilen hatalar: "bekle" sözcüğü zamanlayıcı sanılıyordu. Listeli bir sahne parçaların sırasını değiştirdiğinde sonraki sahneler bu sırayı devralıp zinciri ters bağlıyordu. Listeli sahnede bağlantılar artık liste sahibinden çıkıyor.
+- Örnek belgede (`examples/bolum-01/tekrar-deneme.md`) S41'de elle eklenen animasyonların çoğu artık taslakta geliyor: veritabanı yavaşlıyor ve ağ geçidi hata dönüyor; 0→3→9→27 sayacı; "Herkes aynı anda dener" sahnesinde sipariş servisinde düşen 400 istek. Gelmeyenler: listeli "Bekle, dağıt, sınırla" sahnesinde trafik yok (liste öncelikli), devre kesici önceki zincire eklenmiyor, ayrı iki parçalı sahne oluyor.
+- Testler: 6 yeni birim testi (sayılar, sayaç, durum, trafik, zamanlama, örnek belge). 127 birim testi ve taslak testleri geçti; örnek taslak okunurluk ve gizlilik denetiminden temiz geçti, kare sayfaları gözle kontrol edildi.
+- Görülen: 9:16'da trafik sayaç şeridi en üstteki düğümün üstüne biniyor; [S43](https://github.com/tahircivann/akis-studio/issues/60) kapsamında.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.
