@@ -146,6 +146,12 @@ export function DiagramPanel({
           {Object.values(rowNames).join(', ')}.
         </p>
         <p>
+          <b>camera</b> · <code>follow</code> açıkken kamera Odak olaylarını ve kod satırı
+          bağlantılarını izler; <code>cut</code> geçişleri kesmeye çevirir. Hareketi azaltmayı seçen
+          kullanıcıda geçişler her zaman kesmedir. Elle çekim için İşaretler'deki Kamera olayı
+          kullanılır.
+        </p>
+        <p>
           Kesik bağlantı için <code>"blocked": true</code>, soluk düğüm için <code>"faded": true</code>.
           Dikey yerleşim verilmezse yatay akış yukarıdan aşağıya çevrilir.
         </p>

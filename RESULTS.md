@@ -208,6 +208,16 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
   - hazır 9:16 yerleşimi, aynı sayıda düğümü olan her özel diyagrama da uygulanıyordu (S21'den beri); artık yalnızca hazır diyagramlarda uygulanıyor.
 - Kare testi 92 kare: önceki 88 değişmedi, 4 yeni "transaction" karesi eklendi. 89 birim testi ve tarayıcı uçtan uca testleri geçti.
 
+## S26 · Sahne başına kamera yönetmenliği
+
+- Yeni olay türü **kamera** (⌖, kısayol K, YAML'da `camera: düğüm` ve isteğe bağlı `zoom`). Kamera düğüme 1 ile 2,5 kat arasında yaklaşıyor; düğümsüz kamera olayı geniş plana dönüyor. Kısayol önce odaktaki düğüme yaklaşıyor, sonra geniş plana dönüyor.
+- `camera.follow` açıkken kamera Odak olaylarını ve kod satırı bağlantılarını (S07) kendiliğinden izliyor. Aynı anda elle konmuş bir kamera olayı varsa o geçerli. Kod bağlantısının çizgisi ve halkası, düğümün kameradaki yerini gösteriyor.
+- Geçiş 0,9 saniye sürüyor ve zamanın saf fonksiyonu. Önizleme, küçük görsel ve dışa aktarma aynı kareyi veriyor. Dondur işareti kamerayı da donduruyor. Hareket sırasında gelen yeni çekim kameranın o anki yerinden başlıyor, sıçrama olmuyor.
+- Hareketi azaltmayı seçen kullanıcıda geçişler kesme oluyor ve yavaş nefes yakınlaşması duruyor. Herkes için kesme isteyen sahnede `camera.cut` var.
+- Kamera düğümü, durum etiketini, adını ve listesini birlikte kadraja alıyor. Başlık bandının ve altyazının arasında kalıyor ve diyagram alanının dışını göstermiyor. Konu sığmazsa yakınlık azaltılıyor. Bunu bütün hazır diyagramlarda her düğüm için, iki formatta, kodlu ve kodsuz test ediyor.
+- Başlık ve arka plan yerinde duruyor; yalnızca diyagram katmanı hareket ediyor. Bunun için önbellekteki kare üç katmana ayrıldı (arka plan, diyagram, başlık). Önceki 92 kare birebir aynı kaldı.
+- Kare testi 96 kare: önceki 92 değişmedi, 4 yeni "kamera" karesi eklendi. 95 birim testi geçti. Tarayıcı uçtan uca, demo, gizlilik ve Shorts testleri de geçti. Hareketi azaltma tarayıcıda ayrıca denendi: çekimden bir kare sonra görüntü son kareyle aynı.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

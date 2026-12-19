@@ -43,6 +43,8 @@ function shortMark(m: Mark): Record<string, unknown> {
       return { t, count: m.text, value: m.value }
     case 'step':
       return { t, step: m.node, row: m.row, is: m.state }
+    case 'camera':
+      return { t, camera: m.node ?? null, ...(m.zoom !== undefined ? { zoom: m.zoom } : {}) }
     default:
       return { t, type: m.type }
   }
@@ -127,7 +129,7 @@ export function toYaml(p: Project): { text: string; media: Media } {
   })
   const head =
     '# Akış Studio projesi. Ses ve demo dosyaları adla gösterilir.\n' +
-    '# Olaylar: focus, send: a -> b, state + is, note + text, count + value, step + row + is.\n'
+    '# Olaylar: focus, send: a -> b, state + is, note + text, count + value, step + row + is, camera (+ zoom).\n'
   return { text: head + doc.toString({ lineWidth: 0 }), media }
 }
 
@@ -156,7 +158,10 @@ function longMark(e: unknown, j: number, bad: (text: string) => void): unknown {
   if ('count' in e) return clean({ ...base, type: 'count', text: e.count, value: e.value })
   if ('step' in e)
     return clean({ ...base, type: 'step', node: e.step, row: e.row, state: e.is ?? 'done' })
-  bad('Olay türü anlaşılamadı: focus, send, state, note, count, step ya da type yaz')
+  // camera: a node to frame, or nothing for the whole diagram.
+  if ('camera' in e)
+    return clean({ ...base, type: 'camera', node: e.camera || undefined, zoom: e.zoom })
+  bad('Olay türü anlaşılamadı: focus, send, state, note, count, step, camera ya da type yaz')
   return { ...e, ...base }
 }
 // Diagram shortcuts: "a -> b" edges and default part, colour and size for nodes.

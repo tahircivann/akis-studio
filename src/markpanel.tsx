@@ -64,8 +64,8 @@ export function MarkPanel({
       <p>
         Kayıt veya oynatma sırasında tuşlarla işaret bırak. İstek senaryosu: 1 İstek, 2 Zaman aşımı, 3
         Tekrar, 4 Başarılı yanıt, 5 Dondur. Genel olaylar: 6 Odak (sıradaki düğüm), 7 Veri akışı
-        (sıradaki bağlantı), 8 Durum, 9 Not, 0 Sayaç. İşaretleri şeritte sürükleyerek taşı. Ses ve
-        altyazı yerinde kalır.
+        (sıradaki bağlantı), 8 Durum, 9 Not, 0 Sayaç, K Kamera (önce yaklaş, sonra geniş plan).
+        İşaretleri şeritte sürükleyerek taşı. Ses ve altyazı yerinde kalır.
       </p>
       <Strip
         scene={scene}
@@ -238,6 +238,7 @@ const glyph: Partial<Record<MarkType, string>> = {
   state: '●',
   note: '✎',
   count: '#',
+  camera: '⌖',
 }
 // The fields an event needs: its node, its edge, its state, its text and its value.
 function Fields({
@@ -263,6 +264,35 @@ function Fields({
           options={m.type === 'focus' ? { '': 'Odağı kaldır', ...names } : names}
           onChange={(node) => set({ node: node || undefined })}
         />
+      )}
+      {m.type === 'camera' && (
+        <>
+          <Select
+            label="Çekim"
+            value={m.node ?? ''}
+            options={{ '': 'Geniş plan', ...names }}
+            onChange={(node) =>
+              set(node ? { node, zoom: m.zoom ?? 1.6 } : { node: undefined, zoom: undefined })
+            }
+          />
+          {m.node && (
+            <input
+              aria-label="Yakınlık"
+              title="Yakınlık · 1 ile 2,5 arası"
+              type="number"
+              min="1"
+              max="2.5"
+              step="0.1"
+              value={m.zoom ?? 1.6}
+              onChange={(e) =>
+                set(
+                  { zoom: Math.max(1, Math.min(2.5, Math.round(+e.target.value * 10) / 10 || 1.6)) },
+                  'zoom' + m.id,
+                )
+              }
+            />
+          )}
+        </>
       )}
       {m.type === 'step' && (
         <>
