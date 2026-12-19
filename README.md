@@ -111,10 +111,63 @@ scenes:
       - { t: 2.0, send: tool -> db, text: SQL }
       - { t: 3.0, count: Silinecek satır, value: 1240 }
       - { t: 4.0, state: db, is: ok }   # slow, fail, ok ya da none
+      - { t: 5.0, camera: db, zoom: 1.8 } # yaklaş; camera: null geniş plana döner
       - { t: 6.0, focus: null }         # odağı kaldır
       - { t: 7.0, type: hold }          # istek senaryosu işaretleri: request, timeout, retry, success, hold
 cards:
   - { q: Neden önce kuru çalıştırma?, a: Silinecekleri önce görmek için. }
+```
+
+## Komut satırından video
+
+YAML ya da `.akis` dosyası, stüdyoyu açmadan tek komutla videoya dönüşür. Komut, stüdyonun dışa aktarmasıyla aynı kodu görünmez bir tarayıcıda çalıştırır. Yerel sunucu yalnızca 127.0.0.1'de açılır; hiçbir dosya bilgisayardan çıkmaz.
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+npm run render -- bolumler/kuyruk.yaml
+```
+
+- Çıktılar girdinin yanına yazılır: `kuyruk-16x9.mp4`, `kuyruk-9x16.mp4`, `kuyruk.srt`, `kuyruk.vtt`.
+- YAML'ın adını verdiği kayıtlar (`ses-01.webm`, `demo-02.webm`) aynı klasörde aranır. Bulunamayanlar listelenir; video sessiz üretilir.
+- YAML hataları satır numarasıyla yazılır ve video üretilmez.
+- Gizlilik denetiminde bulgu varsa video üretilmez. Okunurluk bulguları listelenir.
+
+| Seçenek | Ne yapar |
+|---|---|
+| `--out klasör` | Çıktı klasörü |
+| `--format 16x9` / `9x16` | Yalnızca bir format (varsayılan ikisi) |
+| `--height 720` | 720p (varsayılan 1080p) |
+| `--scene 3` | Yalnızca 3. sahne, hızlı deneme için |
+| `--plain` | Altyazısı videoya yazılmamış video; SRT ve VTT yine yazılır |
+| `--sheet` | Her sahneden iki kare içeren kare sayfaları (PNG) |
+| `--block adlar.txt` | Videoda geçmemesi gereken adlar, her satıra bir ad |
+| `--check` | Yalnızca denetle, dosya yazma |
+| `--strict` | Okunurluk bulgusu varsa hata ver |
+| `--force` | Gizlilik bulgusu olsa da üret |
+| `--webm` | MP4 yerine WebM |
+
+Çıkış kodu: 0 tamam, 1 proje ya da denetim hatası, 2 yanlış kullanım. Tarayıcı başka bir yerdeyse `CHROMIUM_PATH` ile gösterilir.
+
+Projeler bir depoda duruyorsa, YAML her değiştiğinde videoları yeniden üreten bir iş akışı şöyle olabilir:
+
+```yaml
+on:
+  push:
+    paths: ['bolumler/**.yaml']
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npx playwright install --with-deps chromium
+      - run: for f in bolumler/*.yaml; do npm run render -- "$f" --strict --out videolar; done
+      - uses: actions/upload-artifact@v4
+        with: { name: videolar, path: videolar }
 ```
 
 ## İsteğe bağlı Ollama

@@ -1,0 +1,192 @@
+// Command-line rendering (S39): YAML and .akis in, MP4, captions and sheets out, with the
+// same checks as the studio. Usage: node tests/render.mjs
+import { spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { strToU8, zipSync } from 'fflate'
+import assert from 'node:assert/strict'
+
+const script = resolve('scripts/render.mjs')
+const env = {
+  ...process.env,
+  CHROMIUM_PATH:
+    process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : ''),
+}
+const dir = mkdtempSync(join(tmpdir(), 'akis-render-'))
+const run = (...args) => {
+  const r = spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8', timeout: 240000 })
+  return { code: r.status, out: r.stdout + r.stderr }
+}
+// One second of a quiet tone as 48 kHz mono WAV.
+function wav(seconds = 1) {
+  const rate = 48000,
+    n = rate * seconds
+  const b = Buffer.alloc(44 + n * 2)
+  b.write('RIFF', 0)
+  b.writeUInt32LE(36 + n * 2, 4)
+  b.write('WAVEfmt ', 8)
+  b.writeUInt32LE(16, 16)
+  b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(rate, 24)
+  b.writeUInt32LE(rate * 2, 28)
+  b.writeUInt16LE(2, 32)
+  b.writeUInt16LE(16, 34)
+  b.write('data', 36)
+  b.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin(i / 20) * 3000), 44 + i * 2)
+  return b
+}
+const yaml = (label = 'Kuyruk') =>
+  [
+    'name: Komut satırı',
+    'scenes:',
+    '  - title: Kuyruk ve işçi',
+    '    kind: flow',
+    '    seconds: 2',
+    '    voice: ses-01.wav',
+    '    diagram:',
+    '      nodes:',
+    '        - { id: q, label: ' + label + ', item: queue, x: 450, y: 450 }',
+    '        - { id: w, label: İşçi, x: 1150, y: 450 }',
+    '      edges: [q -> w]',
+    '    events:',
+    '      - { t: 0.2, focus: q }',
+    '      - { t: 0.2, camera: q }',
+    '    cues:',
+    '      - { from: 0.1, to: 1.6, text: İş kuyruğa düşer. }',
+    '  - title: Bitti',
+    '    kind: text',
+    '    seconds: 1',
+    '',
+  ].join('\n')
+const hasAudio = (file) => readFileSync(file).includes('mp4a')
+
+try {
+  // YAML with its recording next to it: both formats, captions and sheets.
+  const a = join(dir, 'a')
+  mkdirSync(a)
+  writeFileSync(join(a, 'bolum.yaml'), yaml())
+  writeFileSync(join(a, 'ses-01.wav'), wav())
+  let r = run(join(a, 'bolum.yaml'), '--height', '720', '--sheet')
+  assert.equal(r.code, 0, r.out)
+  assert.deepEqual(readdirSync(a).sort(), [
+    'bolum-16x9.mp4',
+    'bolum-9x16.mp4',
+    'bolum-kareler-16x9.png',
+    'bolum-kareler-9x16.png',
+    'bolum.srt',
+    'bolum.vtt',
+    'bolum.yaml',
+    'ses-01.wav',
+  ])
+  for (const f of ['bolum-16x9.mp4', 'bolum-9x16.mp4']) {
+    const head = readFileSync(join(a, f)).subarray(4, 8).toString()
+    assert.equal(head, 'ftyp', f)
+    assert.ok(hasAudio(join(a, f)), f + ' has the recording')
+  }
+  assert.match(
+    readFileSync(join(a, 'bolum.srt'), 'utf8'),
+    /00:00:00,100 --> 00:00:01,600\nİş kuyruğa düşer\./,
+  )
+  assert.match(readFileSync(join(a, 'bolum.vtt'), 'utf8'), /^WEBVTT/)
+  assert.match(r.out, /2 sahne · 3 sn/)
+
+  // A missing recording is named, and the video is still made, silent.
+  const b = join(dir, 'b')
+  mkdirSync(b)
+  writeFileSync(join(b, 'bolum.yaml'), yaml())
+  r = run(
+    join(b, 'bolum.yaml'),
+    '--format',
+    '16x9',
+    '--height',
+    '720',
+    '--scene',
+    '1',
+    '--out',
+    join(b, 'cikti'),
+  )
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /Bulunamayan kayıtlar: ses-01\.wav/)
+  assert.deepEqual(readdirSync(join(b, 'cikti')).sort(), ['bolum-16x9.mp4', 'bolum.srt', 'bolum.vtt'])
+  assert.ok(!hasAudio(join(b, 'cikti', 'bolum-16x9.mp4')))
+
+  // A YAML mistake is reported by line and nothing is written.
+  writeFileSync(join(b, 'bozuk.yaml'), yaml().replace('camera: q', 'camera: yok'))
+  r = run(join(b, 'bozuk.yaml'), '--out', join(b, 'bozuk'))
+  assert.equal(r.code, 1)
+  assert.match(r.out, /Proje okunamadı:\n {2}\d+\. satır · .*"yok" düğümü yok/)
+  assert.ok(!existsSync(join(b, 'bozuk')))
+
+  // Privacy: an address in a label stops the run; a blocked name too; --force renders anyway.
+  writeFileSync(join(b, 'adres.yaml'), yaml('www.kuyruk.dev'))
+  r = run(join(b, 'adres.yaml'), '--out', join(b, 'adres'))
+  assert.equal(r.code, 1)
+  assert.match(r.out, /Gizlilik · Sahne 1 · Diyagram · Bağlantı, adres/)
+  assert.ok(!existsSync(join(b, 'adres')))
+  writeFileSync(join(b, 'yasak.txt'), 'Gizli Proje\nkuyruk\n')
+  r = run(join(b, 'bolum.yaml'), '--block', join(b, 'yasak.txt'), '--check')
+  assert.equal(r.code, 1)
+  assert.match(r.out, /Yasaklı bir ad bulundu/)
+  r = run(
+    join(b, 'adres.yaml'),
+    '--force',
+    '--format',
+    '9x16',
+    '--height',
+    '720',
+    '--out',
+    join(b, 'adres'),
+  )
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /--force ile yine de üretildi/)
+  assert.ok(existsSync(join(b, 'adres', 'adres-9x16.mp4')))
+
+  // --strict turns readability findings into a failure; without it they are only listed.
+  // Two nodes on top of each other: their labels collide.
+  writeFileSync(join(b, 'uzun.yaml'), yaml('Uzun kuyruk adı').replace('x: 1150', 'x: 560'))
+  r = run(join(b, 'uzun.yaml'), '--check', '--strict')
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /Okunurluk:\n {2}Sahne 1 · /)
+  assert.equal(run(join(b, 'uzun.yaml'), '--check').code, 0)
+
+  // A .akis backup with the recording inside.
+  const zip = zipSync(
+    { 'project.yaml': strToU8(yaml()), 'ses-01.wav': new Uint8Array(wav()) },
+    { level: 0 },
+  )
+  writeFileSync(join(dir, 'yedek.akis'), zip)
+  r = run(
+    join(dir, 'yedek.akis'),
+    '--format',
+    '16x9',
+    '--height',
+    '720',
+    '--plain',
+    '--out',
+    join(dir, 'z'),
+  )
+  assert.equal(r.code, 0, r.out)
+  assert.ok(hasAudio(join(dir, 'z', 'yedek-16x9.mp4')))
+  assert.doesNotMatch(r.out, /Bulunamayan/)
+
+  // Usage mistakes.
+  assert.equal(run().code, 2)
+  assert.equal(run(join(a, 'bolum.yaml'), '--format', 'kare').code, 2)
+  assert.equal(run(join(a, 'bolum.yaml'), '--scene', '9', '--check').code, 1)
+  console.log(
+    'Command-line render: YAML, .akis, recordings, captions, sheets, privacy and checks passed',
+  )
+} finally {
+  rmSync(dir, { recursive: true, force: true })
+}
