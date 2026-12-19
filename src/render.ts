@@ -1239,7 +1239,13 @@ function marked(c: C, route: Node[][], st: DiagramState, t: Theme) {
 }
 // Code scenes put the diagram beside (16:9) or below (9:16) the code panel.
 type Box = [number, number, number]
-const diagramBox = (vertical: boolean): Box => (vertical ? [225, 790, 0.5] : [770, 150, 0.52])
+// In 9:16 the diagram sits between the panel and the captions: with captions it shrinks so
+// that its lower part stays above the tallest caption (S40).
+export function diagramBox(vertical: boolean, captionTop = Infinity): Box {
+  if (!vertical) return [770, 150, 0.52]
+  const k = Math.max(0.34, Math.min(0.5, (captionTop - 790 - 20) / 1260))
+  return [Math.round(450 - 450 * k), 790, Math.round(k * 1000) / 1000]
+}
 const panelRect = (vertical: boolean) =>
   vertical
     ? { x: 40, y: 330, w: 820, h: 440, font: 24, row: 34 }
@@ -1605,14 +1611,17 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     const code = scene.code?.text.trim() ? scene.code : null
     // A scene with terminal lines puts them where the code panel would be (S36).
     const terminal = !code && !!marks?.some((m) => m.type === 'term')
-    const box = (code || terminal) && !thumb ? diagramBox(vertical) : null
+    const captionTop = scene.cues?.length
+      ? Math.min(...scene.cues.map((u) => captionRows(u.text, true, look.captionScale).top))
+      : Infinity
+    const box = (code || terminal) && !thumb ? diagramBox(vertical, captionTop) : null
     const key = JSON.stringify([
       scene.kind,
       scene.title,
       index,
       thumb,
       document.fonts.status,
-      !!box,
+      box,
       scene.look,
       scene.diagram ?? null,
       events?.states ?? null,

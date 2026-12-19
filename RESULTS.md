@@ -253,6 +253,19 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - Örnek belge `examples/oturum-temizligi.md`: 4 bölüm, 2 komut, 3 adım, 3 uyarı → 5 sahnelik, 48 saniyelik taslak, okunurluk bulgusu yok. Modelsiz anlatım belgenin cümleleri olduğu için kısa; araç bunu "hedef için kısa" diye bildiriyor.
 - Gerçek bir modelle denenmedi: bu ortamdan model indirilemiyor. Model davranışı sahte sunucuyla, denetim ve düzeltme yolları birim testleriyle doğrulandı. Gerçek modelle ilk deneme S41'de.
 
+## S40 · Konuşma metni, okuma ekranı ve metinden altyazı
+
+- Sahnenin konuşma notları okunacak metin olarak kullanılıyor; YAML'da `say` adıyla da yazılabiliyor (aynı alan, ikisi birden hata). Gizlilik denetimi zaten bu alanı kapsıyordu.
+- Okuma ekranı cümle cümle: o anki cümle vurgulu, okunmuşlar soluk, kayıt sırasında konuşma hızıyla ilerliyor (kayıtlardan ölçülen hız, yoksa planın hızı, yoksa 130 sözcük/dk). ↑ ↓ ve tıklama yeri düzeltiyor.
+- Metinden altyazı: cümlelere ayırma (kısaltma ve ondalık sayıda bölmüyor), her altyazı telefonda en çok iki satır. Uzun cümleler en az parçaya, yakın uzunlukta ve tercihen virgülden ya da bağlaçtan önce bölünüyor.
+- Sese hizalama: sesin şiddetinden konuşma aralıkları çıkarılıyor (kısa nefesler birleştiriliyor, tık sesleri atılıyor). Cümle sonları duraklamalarla birlikte eşleniyor; uzun bir duraklama yakın bir tahmine üstün geliyor. Cümle içindeki parçalar cümlenin konuşma süresini uzunluklarına göre paylaşıyor. Cihazda, ağ olmadan.
+- Kayıt bitince altyazı kendiliğinden üretiliyor (önceden boş kalıyordu). Altyazı paneline **Konuşma metninden**, notların altına **Metinden altyazı** eklendi.
+- Kayıtsız sahnede süre önerisi; uygulanınca olaylar ve altyazılar ölçekleniyor. Süre değişikliği önceden olayları yalnızca kırpıyordu; ölçeklenen olaylar artık korunuyor.
+- Komut satırı altyazısı olmayan sahnelere metinden altyazı ekliyor (kayıt varsa hizalı), metni sahneden uzun olanları listeliyor; `--fit` süreleri metne uyduruyor, `--no-say` kapatıyor. `npm run draft -- belge.md --render` böylece altyazılı taslak video veriyor.
+- 9:16 kod/terminal sahnelerinde diyagram kutusu altyazının üstünde bitecek kadar küçülüyor; önceden iki satırlık altyazı alttaki düğümleri örtüyordu.
+- Testler: 8 yeni birim testi (cümleler, bölme, okuma hızıyla dağıtım, duraklamalara hizalama, süre ve ölçekleme, okuma ekranı, `say`, diyagram kutusu). Komut satırı testi sentetik bir WAV ile: altyazılar 0,3 ve 4,0 saniyedeki konuşma başlangıçlarına oturdu; `--fit` ve `--no-say` denendi. Tarayıcıda sahte mikrofonla kayıt, okuma ekranının ilerlemesi ve ↑ ile düzeltme, kayıt sonrası altyazı, süre önerisinin olayları ölçeklemesi denendi. 119 birim testi, 100 kare, tarayıcı uçtan uca, stüdyo, kurtarma, eşzamanlama, demo, gizlilik, Shorts, komut satırı ve taslak testleri geçti.
+- Gerçek bir sesle denenmedi; hizalama şiddete dayalı olduğu için gürültülü ortamda ya da müzik altında kayabilir. Gerçek kayıtla ilk deneme S41'de.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

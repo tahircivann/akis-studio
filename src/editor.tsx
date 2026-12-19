@@ -74,7 +74,10 @@ import {
   checkProject,
   splitScene,
 } from './model'
-import { prepareVoice, playVoices, decode } from './media'
+import { prepareVoice, playVoices, decode, narrationCues } from './media'
+import { Prompter } from './prompter'
+import { measuredWpm, defaultWpm } from './plan'
+import { suggestSeconds, scaleMarks } from './script'
 import { download } from './storage'
 import { type Settings } from './sections'
 import { Art, Select, Dialog, EditableName, Confirm } from './ui'
@@ -158,6 +161,8 @@ export function Editor({
   const locked = rec !== null || busy
   const disabled = playing || locked
   const warn = useMemo(() => checkProject(p, settings.extra), [p, settings.extra])
+  // The speaker's own pace when recordings exist, else the plan's, else a calm Turkish pace.
+  const wpm = measuredWpm(p.scenes) ?? p.plan?.wpm ?? defaultWpm
   useEffect(() => {
     lock(locked)
     return () => lock(false)
@@ -217,8 +222,9 @@ export function Editor({
     else if ('seconds' in changes || 'trim' in changes) {
       const shift = (changes.trim ?? s.trim ?? 0) - (s.trim ?? 0),
         length = changes.seconds ?? s.seconds
-      if (s.cues) changes.cues = clipCues(s.cues, shift, length)
-      if (s.marks) changes.marks = clipMarks(s.marks, shift, length)
+      // A change that brings its own (scaled) cues or marks keeps them.
+      if (s.cues && !('cues' in changes)) changes.cues = clipCues(s.cues, shift, length)
+      if (s.marks && !('marks' in changes)) changes.marks = clipMarks(s.marks, shift, length)
       if (s.code) changes.code = clipCode(s.code, shift, length)
     }
     const scenes = ss.map((scene, i) => (i === index ? { ...scene, ...changes } : scene))
@@ -365,10 +371,11 @@ export function Editor({
       const voice = await prepareVoice(file)
       if (take && shortfall(take.session, (await decode(file)).duration)) return rescue(take)
       const marks = take && recMarks.current.length ? recMarks.current : s.marks
+      const recorded = { ...s, ...voice }
       const next = {
-        ...s,
-        ...voice,
-        cues: [],
+        ...recorded,
+        // The narration becomes captions, timed to what was just said.
+        cues: await narrationCues(recorded).catch(() => []),
         marks: marks?.filter((m) => m.t < voice.seconds),
         code: s.code ? clipCode(s.code, 0, voice.seconds) : undefined,
       }
@@ -797,6 +804,42 @@ export function Editor({
                 </button>
               </div>
               {notes}
+              {s.notes.trim() && (
+                <div className="scriptTools">
+                  {!s.voice && Math.abs(suggestSeconds(s.notes, wpm) - s.seconds) >= 1.5 && (
+                    <button
+                      className="link"
+                      disabled={locked}
+                      title="Olaylar ve altyazılar sahneyle birlikte ölçeklenir"
+                      onClick={() => {
+                        const to = suggestSeconds(s.notes, wpm)
+                        const k = to / s.seconds
+                        patch({
+                          seconds: to,
+                          marks: scaleMarks(s.marks, s.seconds, to),
+                          cues: s.cues?.map((c) => ({
+                            ...c,
+                            from: tick(c.from * k),
+                            to: Math.min(to, tick(c.to * k)),
+                          })),
+                        })
+                      }}
+                    >
+                      Metin ~{suggestSeconds(s.notes, wpm)} sn · süreyi uydur
+                    </button>
+                  )}
+                  <button
+                    className="link"
+                    disabled={locked}
+                    title={
+                      s.voice ? 'Kayıttaki konuşmaya hizalanır, cihazda' : 'Okuma hızına göre dağıtılır'
+                    }
+                    onClick={async () => patch({ cues: await narrationCues(s) })}
+                  >
+                    Metinden altyazı{s.cues?.length ? ' (yenile)' : ''}
+                  </button>
+                </div>
+              )}
             </div>
           </fieldset>
           <div className="voice">
@@ -1216,7 +1259,7 @@ export function Editor({
       )}
       {dialog === 'read' && (
         <Dialog title={s.title} close={close} wide>
-          <div className="reading">{s.notes || 'Bu sahnede konuşma notu yok.'}</div>
+          <Prompter text={s.notes} elapsed={rec} wpm={wpm} />
           {rec !== null ? (
             recordControls
           ) : (

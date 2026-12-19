@@ -23,7 +23,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { type Cue, type Scene, subtitles, risk, riskAcross, tick, timecode } from './model'
-import { decode } from './media'
+import { decode, narrationCues } from './media'
 import { Dialog, Select, Consent } from './ui'
 import { download } from './storage'
 
@@ -269,6 +269,14 @@ export function CaptionPanel({
           <button className="primary" disabled={!scene.voice} onClick={() => transcribe()}>
             <WandSparkles />
             {cues.length ? 'Yeniden yazıya dök' : 'Yazıya dök'}
+          </button>
+        )}
+        {!busy && scene.notes.trim() && (
+          <button
+            title="Konuşma notları cümle cümle altyazı olur; kayıt varsa sese hizalanır"
+            onClick={async () => set(await narrationCues(scene))}
+          >
+            <Captions /> Konuşma metninden
           </button>
         )}
       </div>

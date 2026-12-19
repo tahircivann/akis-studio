@@ -38,6 +38,8 @@ Hazır pakette derlenmiş `dist` dizini bulunur. Bu yüzden ilk çalıştırma i
 
 ## Ses, altyazı ve dikey video
 
+**Konuşma metni.** Sahnenin konuşma notları (YAML'da `notes` ya da `say`) okunacak metindir. Okuma ekranı kayıt sırasında metni cümle cümle gösterir: o anki cümle vurgulanır ve kendi okuma hızınla ilerler (kayıtların varsa onlardan ölçülür, yoksa dakikada 130 sözcük). Geride ya da ileride kalırsan ↑ ↓ tuşları veya cümleye tıklama yerini düzeltir. Kayıt bitince altyazılar bu metinden üretilir ve kayıttaki konuşmaya hizalanır: cümle sonları sesteki duraklamalara oturur, her altyazı telefonda en çok iki satırdır. Hizalama sesin yalnızca şiddetine bakar, cihazda çalışır, ağ kullanmaz. Notların altındaki **Metinden altyazı** düğmesi bunu istediğin an yeniden yapar. Kayıt yoksa **Metin ~N sn · süreyi uydur** sahne süresini okuma hızına göre önerir; olaylar ve altyazılar sahneyle birlikte ölçeklenir.
+
 1. **Kaydı düzenle** ekranında ses dalgasının iki kenarını sürükle veya başlangıç ve süreyi 0,1 saniye adımlarla yaz. Dinle ile seçimi kontrol et. Geri al ve yinele düğmeleri ya da Ctrl/Cmd+Z ve Ctrl/Cmd+Shift+Z son 40 düzenlemeyi kapsar. Düzenleme geçmişi proje kapanınca sıfırlanır.
 2. **Altyazılar → Türkçe / English → Yazıya dök** seç. Paketteki Whisper Tiny modeli tarayıcıda çalışır. Kayıt veya metin sunucuya gönderilmez. Her satırın metnini ve sahneye göre zamanını düzenle. Algılanan risklerin proje içindeki konumu uyarıda görünür. Otomatik dökümden sonra altyazı dışında belirgin ses kalırsa ilk boşluğun zamanını gösterir. Gürültü de bu uyarıyı tetikleyebilir. Hatalı tanımalar ve eksik cümleler olabilir. Kaydı mutlaka dinle. Ses ve altyazı birbirinden bağımsızdır.
 3. **Uygula** ile satırları sahneye ekle. Seçilen sahne için SRT veya VTT indirebilirsin. Tüm video için **Dışa aktar** ekranında gizlilik onayı verince seçili sahnelerin birleşik altyazılarını indirebilirsin. Videoya gömmek isteğe bağlıdır.
@@ -161,6 +163,8 @@ npm run render -- bolumler/kuyruk.yaml
 | `--sheet` | Her sahneden iki kare içeren kare sayfaları (PNG) |
 | `--block adlar.txt` | Videoda geçmemesi gereken adlar, her satıra bir ad |
 | `--check` | Yalnızca denetle, dosya yazma |
+| `--no-say` | Konuşma metninden altyazı üretme (altyazısı olmayan sahneler metinden altyazı alır) |
+| `--fit` | Kaydı olmayan sahnelerin süresini konuşma metnine göre ayarla; olaylar birlikte ölçeklenir |
 | `--strict` | Okunurluk bulgusu varsa hata ver |
 | `--force` | Gizlilik bulgusu olsa da üret |
 | `--webm` | MP4 yerine WebM |
