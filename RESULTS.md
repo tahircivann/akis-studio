@@ -308,6 +308,15 @@ Bekleyenler: seslendirme, kanala yükleme ve bir hafta sonra YouTube Studio'dan 
 - Testler: 6 yeni birim testi (sayılar, sayaç, durum, trafik, zamanlama, örnek belge). 127 birim testi ve taslak testleri geçti; örnek taslak okunurluk ve gizlilik denetiminden temiz geçti, kare sayfaları gözle kontrol edildi.
 - Görülen: 9:16'da trafik sayaç şeridi en üstteki düğümün üstüne biniyor; [S43](https://github.com/tahircivann/akis-studio/issues/60) kapsamında.
 
+## S43 · 9:16 kod ve terminal sahnelerinde büyük diyagram
+
+- 9:16'da kod ya da terminal paneli olan sahnelerde diyagram artık yalnızca çizdiği şeye göre sığdırılıyor: parçalar, durum etiketleri, adlar, listeler, alan çerçeveleri ve bağlantı etiketleri. Panelin altındaki tam genişlik kullanılıyor; ölçek altyazının üstünde kalacak kadar büyüyor (en çok 0,85). Önceden diyagram her zaman 0,5 ölçekle, karenin yarı genişliğine çiziliyordu.
+- Örnek terminal sahnesinde (8 parça, 3 alan) etiketler yaklaşık 1,6 kat büyüdü; uyarı notları artık birbirine ve kenara dayanmıyor. Diyagramın 0–900 genişliği karede tutuluyor, böylece kenara itilen notlar da kesilmiyor.
+- Trafik ya da durum şeridi olan türetilmiş 9:16 düzenlerde sütun yukarıdan aşağı sıkıştırılıyor; ilk parça artık şeridin altında kalmıyor (S42 taslağının "Herkes aynı anda dener" sahnesinde görülmüştü). Hazır düzenlerde bu zaten vardı; ikisi de artık aynı yerden hesaplanıyor (`positions`), okunurluk denetimi çizimle aynı konumları görüyor.
+- 16:9 değişmedi. Kare testinde yalnızca iki 9:16 terminal karesi değişti (beklenen); referanslar güncellendi.
+- Testler: 2 yeni birim testi (büyük ve karede kalan diyagram kutusu, şeridin altındaki ilk parça). 129 birim testi, 100 kare, tarayıcı uçtan uca, stüdyo, demo, Shorts, komut satırı ve taslak testleri geçti.
+- Görülen, küçük: 9:16'da "Örnekleme" etiketi sahne numarasına yakın duruyor.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

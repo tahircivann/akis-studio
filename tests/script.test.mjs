@@ -112,3 +112,32 @@ test('9:16 diyagram kutusu altyazının üstünde kalır', () => {
   assert.ok(y + 1260 * k <= 1396 - 10)
   assert.deepEqual(diagramBox(false, 500), [770, 150, 0.52])
 })
+
+test('S43: 9:16 panel sahnesinde diyagram tüm genişliği kullanır ve karede kalır', async () => {
+  const { rush, sample, positions } = await import('../src/diagram.ts')
+  for (const d of [rush(), sample()]) {
+    const [x, y, k] = diagramBox(true, 1396, d)
+    assert.ok(k > 0.5, 'eski 0,5 ölçeğinden büyük: ' + k)
+    assert.ok(x >= 0 && x + 900 * k <= 900, 'genişlik karede')
+    const at = positions(d, true)
+    const top = Math.min(...at.map((p) => p.y - 300 * p.scale))
+    assert.ok(y + top * k >= 790, 'panelin altında')
+    const bottom = Math.max(...at.map((p) => p.y + 150 * p.scale + 40))
+    assert.ok(y + bottom * k <= 1396, 'etiketler altyazının üstünde')
+  }
+  assert.deepEqual(diagramBox(false, 500, rush()), [770, 150, 0.52], '16:9 değişmez')
+})
+
+test('S43: türetilmiş 9:16 düzeninde durum şeridi ilk düğümün üstüne binmez', async () => {
+  const { positions } = await import('../src/diagram.ts')
+  const node = (id, x) => ({ id, item: 'rack', hue: 'blue', x, y: 450, scale: 0.5, label: id })
+  const d = {
+    v: 1,
+    nodes: [node('a', 220), node('b', 610), node('c', 1000), node('d', 1390)],
+    edges: [],
+  }
+  const plain = positions(d, true, false)
+  const shown = positions(d, true, true)
+  assert.ok(Math.min(...shown.map((p) => p.y - 300 * p.scale)) >= 320, 'şeridin (≈305) altında')
+  assert.equal(shown[3].y, plain[3].y, 'en alttaki yerinde')
+})

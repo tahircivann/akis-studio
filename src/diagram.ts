@@ -450,6 +450,13 @@ export function positions(d: Diagram, vertical: boolean, status = false): Spot[]
   if (!vertical) return d.nodes.map((n) => ({ x: n.x, y: n.y, scale: n.scale }))
   const at = portraitLayout(d).map((p) => ({ ...p }))
   if (tunedPortrait(d) && status && at[0]) [at[0].y, at[0].scale] = [522, 0.72]
+  // A derived layout makes room for the status badge (y ≈ 245–305) the same way: the column
+  // is pressed down from the top, so the first part no longer sits under the badge (S43).
+  else if (status && !d.portrait && at.some((p) => p.y - 300 * p.scale < 320)) {
+    const { top, bottom } = portraitArea
+    const k = (bottom - 470) / (bottom - top)
+    for (const p of at) p.y = bottom - (bottom - p.y) * k
+  }
   return at
 }
 // Middle of an edge as drawn: the curve through the centre for long left-to-right edges,
