@@ -935,7 +935,10 @@ function noteLayer(
       }
       return sum
     }
-    for (const s of spots) s.x = Math.max(w / 2 + 12, Math.min(right - w / 2 - 12, s.x))
+    // 16:9 diagrams breathe up to 4.4 % around the centre, which pushes a note at the edge out
+    // of the frame; the margin covers that (S41).
+    const margin = vertical ? 12 : 12 + 0.044 * 800
+    for (const s of spots) s.x = Math.max(w / 2 + margin, Math.min(right - w / 2 - margin, s.x))
     let best = spots[0],
       least = Infinity
     for (const s of spots) {

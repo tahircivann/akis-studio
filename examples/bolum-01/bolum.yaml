@@ -1,0 +1,243 @@
+# Bölüm 1 · Tekrar deneme neden her şeyi bozabilir?
+# Kaynak: tekrar-deneme.md (npm run draft ile taslak, sonra elle düzenlendi).
+# Üretim: npm run render -- examples/bolum-01/bolum.yaml --fit
+# Shorts: npm run render -- examples/bolum-01/bolum.yaml --fit --format 9x16 --scene 1,4-6
+name: Tekrar deneme neden her şeyi bozabilir?
+scenes:
+  - title: Tekrar deneme neden her şeyi bozabilir?
+    kind: text
+    seconds: 14
+    say: Bir servis yavaşladı ve istekler zaman aşımına düştü. İstemciler işini yaptı ve yeniden denedi. Birkaç saniye sonra yavaş olan servis tamamen çöktü. Sorun yavaşlık değildi. Sorun, iyi niyetli tekrar denemelerdi.
+
+  - title: Bir istek, üç katman
+    kind: flow
+    seconds: 18
+    say: Önce düzeni kuralım. İstemci isteği ağ geçidine gönderiyor, ağ geçidi sipariş servisine iletiyor, sipariş servisi de veritabanını sorguluyor. Yanıt aynı yoldan geri dönüyor. Burada önemli olan şu. Bu üç katmanın her biri kendi zaman aşımını ve kendi tekrar deneme kuralını taşıyor.
+    diagram:
+      nodes:
+        - { id: client, item: laptop, hue: blue, x: 220, y: 450, scale: 0.5, label: İstemci }
+        - { id: gw, item: load, hue: green, x: 610, y: 450, scale: 0.5, label: Ağ geçidi }
+        - { id: api, item: rack, hue: purple, x: 1000, y: 450, scale: 0.5, label: Sipariş servisi }
+        - { id: db, item: data, hue: green, x: 1390, y: 450, scale: 0.5, label: Veritabanı }
+      edges:
+        - client -> gw
+        - gw -> api
+        - api -> db
+      portrait:
+        - { x: 300, y: 500, scale: 0.62 }
+        - { x: 600, y: 720, scale: 0.62 }
+        - { x: 300, y: 940, scale: 0.62 }
+        - { x: 600, y: 1160, scale: 0.62 }
+    events:
+      - { t: 0.5, focus: client }
+      - { t: 1.5, send: client -> gw, text: istek }
+      - { t: 3.0, send: gw -> api }
+      - { t: 4.5, send: api -> db, text: sorgu }
+      - { t: 6.5, send: db -> api }
+      - { t: 7.5, send: api -> gw }
+      - { t: 8.5, send: gw -> client, text: yanıt }
+      - { t: 11, focus: null }
+      - { t: 12, note: gw, text: "Her katman: kendi zaman aşımı, kendi tekrarı", tone: info }
+
+  - title: Zaman aşımı ne söyler?
+    kind: flow
+    seconds: 18
+    say: Şimdi veritabanı yavaşlıyor. Sipariş servisi yanıtı bekliyor. Ağ geçidi ise beklemekten vazgeçiyor ve istemciye hata dönüyor. Ama dikkat edin, veritabanı işi hâlâ yapıyor. Zaman aşımı yalnızca beklemeyi bıraktığımızı söyler. İşin durduğunu söylemez.
+    diagram:
+      nodes:
+        - { id: client, item: laptop, hue: blue, x: 220, y: 450, scale: 0.5, label: İstemci }
+        - { id: gw, item: load, hue: green, x: 610, y: 450, scale: 0.5, label: Ağ geçidi }
+        - { id: api, item: rack, hue: purple, x: 1000, y: 450, scale: 0.5, label: Sipariş servisi }
+        - { id: db, item: data, hue: green, x: 1390, y: 450, scale: 0.5, label: Veritabanı }
+      edges:
+        - client -> gw
+        - gw -> api
+        - api -> db
+      portrait:
+        - { x: 300, y: 500, scale: 0.62 }
+        - { x: 600, y: 720, scale: 0.62 }
+        - { x: 300, y: 940, scale: 0.62 }
+        - { x: 600, y: 1160, scale: 0.62 }
+    events:
+      - { t: 0.5, state: db, is: slow }
+      - { t: 1.2, send: client -> gw }
+      - { t: 2.4, send: gw -> api }
+      - { t: 3.6, send: api -> db }
+      - { t: 5, focus: gw }
+      - { t: 6, state: gw, is: fail }
+      - { t: 6.5, send: gw -> client, text: "504" }
+      - { t: 9, focus: db }
+      - { t: 10, note: db, text: "Veritabanı işi hâlâ yapıyor", tone: warn }
+      - { t: 13, note: gw -> client, text: "Zaman aşımı, sunucuda ne olduğunu söylemez", tone: info }
+
+  - title: Tekrar denemeler çarpılır
+    kind: flow
+    seconds: 24
+    say: Şimdi her katmanın üç kez denediğini düşünelim. İstemci üç kez dener. Ağ geçidi, her biri için sipariş servisini üç kez dener. Sipariş servisi de her biri için veritabanını üç kez dener. Üç çarpı üç çarpı üç. İstemcinin tek isteği veritabanına yirmi yedi istek olarak ulaşır. Hem de veritabanının en zayıf anında.
+    diagram:
+      nodes:
+        - { id: client, item: laptop, hue: blue, x: 220, y: 450, scale: 0.5, label: İstemci }
+        - { id: gw, item: load, hue: green, x: 610, y: 450, scale: 0.5, label: Ağ geçidi }
+        - { id: api, item: rack, hue: purple, x: 1000, y: 450, scale: 0.5, label: Sipariş servisi }
+        - { id: db, item: data, hue: green, x: 1390, y: 450, scale: 0.5, label: Veritabanı }
+      edges:
+        - client -> gw
+        - gw -> api
+        - api -> db
+      portrait:
+        - { x: 300, y: 500, scale: 0.62 }
+        - { x: 600, y: 720, scale: 0.62 }
+        - { x: 300, y: 940, scale: 0.62 }
+        - { x: 600, y: 1160, scale: 0.62 }
+    events:
+      - { t: 0.5, state: db, is: slow }
+      - { t: 1, count: Veritabanına giden istek, value: 0 }
+      - { t: 2, focus: client }
+      - { t: 2.5, send: client -> gw, text: "×3" }
+      - { t: 4.5, focus: gw }
+      - { t: 5, send: gw -> api, text: "×3" }
+      - { t: 7.5, focus: api }
+      - { t: 8, send: api -> db, text: "×3" }
+      - { t: 10, count: Veritabanına giden istek, value: 3 }
+      - { t: 11.5, count: Veritabanına giden istek, value: 9 }
+      - { t: 13, count: Veritabanına giden istek, value: 27 }
+      - { t: 13.5, focus: db }
+      - { t: 14, state: db, is: fail }
+      - { t: 15, note: db, text: "Üç katman, üçer deneme: 1 istek, 27 istek", tone: danger }
+
+  - title: Herkes aynı anda dener
+    kind: flow
+    seconds: 22
+    say: Bir de bunu binlerce istemciyle düşünün. Hepsi aynı kuralla çalışıyor. Hata alıyor, bir saniye bekliyor ve hep birlikte yeniden deniyor. Yük düzgün gelmiyor, dalga dalga geliyor. Servis biraz toparlanıyor, dalga geliyor, yine düşüyor.
+    diagram:
+      nodes:
+        - { id: client, item: user, hue: blue, x: 220, y: 450, scale: 0.5, label: İstemciler }
+        - { id: gw, item: load, hue: green, x: 610, y: 450, scale: 0.5, label: Ağ geçidi }
+        - { id: api, item: rack, hue: purple, x: 1000, y: 450, scale: 0.5, label: Sipariş servisi }
+        - { id: db, item: data, hue: green, x: 1390, y: 450, scale: 0.5, label: Veritabanı }
+      edges:
+        - client -> gw
+        - gw -> api
+        - api -> db
+      portrait:
+        - { x: 300, y: 500, scale: 0.62 }
+        - { x: 600, y: 720, scale: 0.62 }
+        - { x: 300, y: 940, scale: 0.62 }
+        - { x: 600, y: 1160, scale: 0.62 }
+      camera: { breathe: false }
+      traffic:
+        - { route: [client, gw, api, db], count: 800, start: 0.5, spread: 0.6, hop: 0.6, fail: { at: db, share: 0.6 }, retry: { after: 1.0, jitter: 0, max: 3 }, hue: red }
+    events:
+      - { t: 0.3, state: db, is: slow }
+      - { t: 9, note: db, text: "Aynı bekleme: istekler dalga dalga gelir", tone: warn }
+
+  - title: Bekle ve dağıt
+    kind: flow
+    seconds: 22
+    say: Aynı trafik, iki değişiklikle. Her denemede bekleme süresini katlıyoruz. Buna üstel bekleme denir. Bir de bekleme süresine rastgelelik ekliyoruz, böylece istemciler aynı anda gelmiyor. Tekrar denemeleri de ikiyle sınırlıyoruz. Dalga dağılıyor, veritabanı nefes alıyor.
+    diagram:
+      nodes:
+        - { id: client, item: user, hue: blue, x: 220, y: 450, scale: 0.5, label: İstemciler }
+        - { id: gw, item: load, hue: green, x: 610, y: 450, scale: 0.5, label: Ağ geçidi }
+        - { id: api, item: rack, hue: purple, x: 1000, y: 450, scale: 0.5, label: Sipariş servisi }
+        - { id: db, item: data, hue: green, x: 1390, y: 450, scale: 0.5, label: Veritabanı }
+      edges:
+        - client -> gw
+        - gw -> api
+        - api -> db
+      portrait:
+        - { x: 300, y: 500, scale: 0.62 }
+        - { x: 600, y: 720, scale: 0.62 }
+        - { x: 300, y: 940, scale: 0.62 }
+        - { x: 600, y: 1160, scale: 0.62 }
+      camera: { breathe: false }
+      traffic:
+        - { route: [client, gw, api, db], count: 800, start: 0.5, spread: 0.6, hop: 0.6, fail: { at: db, share: 0.3 }, retry: { after: 1.0, jitter: 4, max: 2 }, hue: blue }
+    events:
+      - { t: 9, note: client, text: "Bekleme katlanır, rastgele sapma eklenir", tone: info }
+
+  - title: Bekle, dağıt, sınırla
+    kind: flow
+    seconds: 22
+    say: Kuralları toparlayalım. Bir, üstel bekleme. İki, rastgele sapma. Üç, tekrar denemeyi yalnızca bir katmanda yap, genelde en dışta. Dört, bir tekrar bütçesi koy. Örneğin tekrar denemeler tüm isteklerin yüzde onunu geçerse, artık yeniden deneme. Çünkü o noktada tekrar deneme kurtarmaz, batırır.
+    diagram:
+      nodes:
+        - id: client
+          item: laptop
+          hue: blue
+          x: 440
+          y: 330
+          scale: 0.5
+          label: İstemci
+          list:
+            title: Tekrar deneme kuralları
+            rows:
+              - Üstel bekleme
+              - Rastgele sapma
+              - Tek katmanda deneme
+              - Tekrar bütçesi · %10
+            side: below
+        - { id: gw, item: load, hue: green, x: 1160, y: 310, scale: 0.5, label: Ağ geçidi }
+        - { id: api, item: rack, hue: purple, x: 1160, y: 590, scale: 0.5, label: Sipariş servisi }
+      edges:
+        - client -> gw
+        - gw -> api
+      portrait:
+        - { x: 450, y: 430, scale: 0.6 }
+        - { x: 250, y: 1150, scale: 0.6 }
+        - { x: 650, y: 1150, scale: 0.6 }
+    events:
+      - { t: 0.5, focus: client }
+      - { t: 2, step: client, row: 1, is: run }
+      - { t: 4, step: client, row: 1, is: done }
+      - { t: 4.5, step: client, row: 2, is: run }
+      - { t: 6.5, step: client, row: 2, is: done }
+      - { t: 7, step: client, row: 3, is: run }
+      - { t: 7.5, send: client -> gw }
+      - { t: 10.5, step: client, row: 3, is: done }
+      - { t: 11, step: client, row: 4, is: run }
+      - { t: 16, step: client, row: 4, is: done }
+      - { t: 17, focus: null }
+
+  - title: Devre kesici
+    kind: flow
+    seconds: 22
+    say: Son bir koruma daha var, devre kesici. Hatalar belirli bir oranı geçince devre açılır ve istekleri beklemeden reddeder. Yavaşlayan servis böylece nefes alır. Kısa bir süre sonra birkaç deneme isteği geçer. Servis toparlandıysa devre kapanır. Bir uyarı. Para ya da stok değiştiren bir isteği yeniden deniyorsan, her denemede aynı işlem anahtarını gönder.
+    diagram:
+      nodes:
+        - { id: client, item: laptop, hue: blue, x: 220, y: 450, scale: 0.5, label: İstemci }
+        - { id: breaker, item: lock, hue: amber, x: 610, y: 450, scale: 0.5, label: Devre kesici }
+        - { id: api, item: rack, hue: purple, x: 1000, y: 450, scale: 0.5, label: Sipariş servisi }
+        - { id: db, item: data, hue: green, x: 1390, y: 450, scale: 0.5, label: Veritabanı }
+      edges:
+        - client -> breaker
+        - breaker -> api
+        - api -> db
+      portrait:
+        - { x: 300, y: 500, scale: 0.62 }
+        - { x: 600, y: 720, scale: 0.62 }
+        - { x: 300, y: 940, scale: 0.62 }
+        - { x: 600, y: 1160, scale: 0.62 }
+    events:
+      - { t: 0.5, state: db, is: slow }
+      - { t: 1.5, send: client -> breaker }
+      - { t: 2.5, send: breaker -> api }
+      - { t: 3.5, state: breaker, is: fail }
+      - { t: 4, note: breaker, text: "Açık: istekler hemen reddedilir", tone: warn }
+      - { t: 5, send: breaker -> client, text: "ret" }
+      - { t: 8, state: db, is: ok }
+      - { t: 10, send: breaker -> api, text: deneme }
+      - { t: 11.5, state: breaker, is: ok }
+      - { t: 14, note: client -> breaker, text: "Tekrarda aynı işlem anahtarı", tone: danger }
+
+  - title: Ne öğrendik?
+    kind: text
+    seconds: 14
+    say: Tekrar deneme bir güvenlik ağı. Ama herkes aynı anda düşerse ağ yırtılır. Bekle, dağıt, sınırla. Yük çok artınca da kapıyı kapat. Bir sonraki bölümde işlem anahtarlarına bakacağız.
+
+cards:
+  - { q: Üç katmanın her biri üç kez denerse veritabanı kaç istek görür?, a: "Yirmi yedi: 3 × 3 × 3." }
+  - { q: Rastgele sapma neden gerekli?, a: Aynı anda hata alan istemciler aynı anda yeniden denemesin diye. }
+  - { q: Tekrar bütçesi nedir?, a: Tekrar denemelerin toplam isteklere oranına konan üst sınır; aşılınca yeniden denenmez. }
+  - { q: Devre kesici ne zaman açılır?, a: Hata oranı eşiği geçince; istekler beklemeden reddedilir. }
+  - { q: Para değiştiren bir isteği yeniden denerken ne gönderilir?, a: Her denemede aynı işlem anahtarı. }

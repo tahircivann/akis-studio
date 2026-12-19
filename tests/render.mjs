@@ -217,6 +217,12 @@ try {
   // The second sentence starts when the second burst of speech starts.
   assert.match(srt, /00:00:00,300 --> 00:00:0[23],\d+\nÖnce sayıyoruz\./)
   assert.match(srt, /00:00:04,000 --> 00:00:07,000\nSonra iki deponun/)
+  // A Shorts cut: a range and a list, in the order given.
+  r = run(join(c, 'metin.yaml'), '--scene', '2,1', '--check')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /2 sahne · 12 sn/)
+  assert.equal(run(join(c, 'metin.yaml'), '--scene', '1-3', '--check').code, 1)
+  assert.equal(run(join(c, 'metin.yaml'), '--scene', '2-1', '--check').code, 2)
   r = run(join(c, 'metin.yaml'), '--format', '16x9', '--height', '720', '--fit', '--check')
   assert.equal(r.code, 0, r.out)
   assert.doesNotMatch(r.out, /metin ~/)
