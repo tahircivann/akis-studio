@@ -91,6 +91,7 @@ type Props = {
   create: () => void
   publish: () => void
   settings: Settings
+  blockNames?: (names: string[]) => void
   saved: string
   rollback?: () => void
   lock: (v: boolean) => void
@@ -106,6 +107,7 @@ export function Editor({
   create,
   publish,
   settings,
+  blockNames,
   saved,
   rollback,
   lock,
@@ -1144,8 +1146,10 @@ export function Editor({
           <YamlPanel
             project={p}
             extra={settings.extra}
+            model={settings.model}
             close={close}
-            apply={(next) => {
+            apply={(next, names) => {
+              if (names.length) blockNames?.(names)
               change(next)
               seek(Math.min(pos, duration(next.scenes)))
             }}

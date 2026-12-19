@@ -223,6 +223,18 @@ function App() {
             saved={saved}
             rollback={rollback}
             settings={settings}
+            blockNames={(names) => {
+              // Names a document draft replaced stay blocked, as if typed in the settings.
+              const have = settings.extra.split(/[,\n]/).map((n) => n.trim())
+              const add = names.filter((n) => !have.includes(n))
+              if (!add.length) return
+              const v = {
+                ...settings,
+                extra: [settings.extra.trim(), ...add].filter(Boolean).join('\n'),
+              }
+              config(v)
+              localStorage.setItem('akis-config', JSON.stringify(v))
+            }}
             publish={() => set('export')}
             lock={lock}
           />

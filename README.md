@@ -186,6 +186,41 @@ jobs:
         with: { name: videolar, path: videolar }
 ```
 
+## Belgeden video
+
+Bir Markdown runbook ya da not, iki komutla videoya dönüşür. Model gerekmez; yerel bir Ollama modeli varsa anlatım daha doğal olur.
+
+```bash
+npm run draft -- runbook.md
+```
+
+```bash
+npm run render -- runbook.yaml
+```
+
+İkisini tek seferde yapmak için `npm run draft -- runbook.md --render`. Stüdyoda aynı iş **YAML → Belgeden taslak** ile yapılır: belgeyi yapıştır, **Taslağa çevir** de.
+
+| Belgede | Videoda |
+|---|---|
+| `## Başlık` | Bir sahne. İlk `# Başlık` ve altındaki paragraf açılış sahnesi olur. |
+| `bash`/`sh` bloğu, `$ komut` satırları | Terminal: komut, çıktı; `Ortam adını yaz: uretim` gibi satırlar onay istemi ve cevabı. |
+| Numaralı ya da madde listesi | Düğümün altında adım listesi; adımlar sırayla "sürüyor" ve "bitti" olur. |
+| `> [!NOTE]`, `> [!WARNING]`, `> [!CAUTION]`, `Not:`, `Uyarı:`, `Dikkat:` | Bilgi, uyarı ve tehlike notları. |
+| Veritabanı, önbellek, kuyruk, servis, araç… sözcükleri | Diyagramdaki parçalar. Bir bölüm parça adı vermiyorsa önceki sahnenin parçaları sürer. |
+
+**İç adlar.** Kod gibi yazılmış adlar (`user_sessions_v2`, `OrderService`, `cache-main`, `MAX_ROWS`) belge okunmadan önce aynı biçimde genel adlarla değiştirilir (`tablo_a`, `ServisA`…). Eşleme yalnızca ekranda gösterilir, dosyaya yazılmaz; asıl adlar yasaklı listeye girer ve videoda geçerlerse üretim durur. Genel bir terimi korumak için `--keep dry-run,json_path`.
+
+**Yerel model.** `ollama pull qwen3:4b` yeterli. Komut kurulu modellerden uygun olanı kendisi seçer (`--model gemma3:4b` ile değiştirilebilir, `--no-model` ile kapatılır). Küçük modellerin iyi yaptığı küçük işler verilir:
+
+- Her bölüm ayrı bir istek; model yalnızca o bölümü görür. İstekte JSON şeması, sıcaklık 0 ve sabit tohum var: aynı belge aynı taslağı verir.
+- Model yalnızca anlatım metnini ve ekrandaki parçaları seçer. Konumlar, zamanlama, komutlar, çıktılar ve adımlar belgeden gelir; model komut uyduramaz.
+- Her yanıt denetlenir: şema, var olmayan parçaya akış, Türkçe olması, gizlilik ve belgede olmayan sayı. Hatalı yanıt, hataları gösterilerek bir kez düzelttirilir; yine olmazsa o bölüm belgeden kalır.
+- Yanıtlar içerikle önbelleğe alınır (`~/.cache/akis/taslak.json`, stüdyoda oturum boyunca). Bir bölümü değiştirip yeniden çalıştırınca yalnızca o bölüm modele gider. `--fresh` önbelleği atlar.
+- Model bellekte 15 dakika tutulur; bölümler arasında yeniden yüklenmez. Komut sonunda token, önbellek ve düzeltme sayısı yazılır.
+- Yalnızca bu bilgisayardaki Ollama (127.0.0.1) ve yerel modeller kullanılır; adı `cloud` içeren modeller seçilmez.
+
+Sonuç süresi 3–5 dakikalık hedefle karşılaştırılır; kısa ya da uzunsa söylenir. Taslak yazılmadan önce stüdyonun YAML ve gizlilik denetiminden geçer, okunurluk bulguları listelenir.
+
 ## İsteğe bağlı Ollama
 
 Sadece localhost ve 127.0.0.1 üzerinden açılan sürümde etkin. Şablonlarla çalışmak hiçbir token harcamaz. Yerel model gerekiyorsa güncel Ollama kur, `ollama pull qwen3:4b` ile modeli indir ve Ollama servisini başlat. **Ayarlar** bölümünde model adıyla günlük token hedefini belirle. **Yeni proje → Ollama ile taslak oluştur** seç. Yalnızca cihazda çalışan modelleri kullan. Onayladığın başlık ve notlar yerel Ollama servisine gider. Ses gönderilmez.
