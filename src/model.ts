@@ -153,7 +153,8 @@ export function checkProject(p: Project, extra: string) {
     const prefix = 'Sahne ' + (i + 1) + ' · '
     entries.push([prefix + 'Başlık', s.title], [prefix + 'Notlar', s.notes])
     for (const n of s.diagram?.nodes ?? []) entries.push([prefix + 'Diyagram', n.label])
-    for (const m of s.marks ?? []) if (m.text) entries.push([prefix + 'İşaret', m.text])
+    for (const m of s.marks ?? [])
+      if (m.text && m.type !== 'term') entries.push([prefix + 'İşaret', m.text])
 
     for (const c of s.cues ?? []) {
       cues.push(c.text)
@@ -181,6 +182,13 @@ export function checkProject(p: Project, extra: string) {
     // An invalid diagram is never stored.
     const broken = s.diagram ? diagramError(s.diagram) : ''
     if (broken) return 'Sahne ' + (i + 1) + ' · Diyagram · ' + broken
+    // Terminal lines are commands: paths and flags are fine, keys and blocked names are not.
+    const shell = (s.marks ?? [])
+      .filter((m) => m.type === 'term')
+      .map((m) => [m.text ?? '', m.reply ?? ''].join('\n'))
+      .join('\n')
+    const shellRisk = shell && codeRisk(shell, extra)
+    if (shellRisk) return 'Sahne ' + (i + 1) + ' · Terminal · ' + shellRisk
     if (!s.code) continue
     const reason = codeRisk([s.code.text, ...s.code.links.map((l) => l.text)].join('\n'), extra)
     if (reason) return 'Sahne ' + (i + 1) + ' · Kod · ' + reason

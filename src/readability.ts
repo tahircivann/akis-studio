@@ -2,7 +2,8 @@ import { type Scene } from './model.ts'
 import { captionRows, lines, sceneMarks } from './render.ts'
 import { theme, lowContrast } from './theme.ts'
 import { diagramFor, labelOverlaps, groupIssues, labelBoxes, listIssues, listBoxes } from './diagram.ts'
-import { eventIssues } from './marks.ts'
+import { eventIssues, sceneHasTerminal } from './marks.ts'
+import { termRowsFit, wrappedRows } from './terminal.ts'
 
 export type Finding = { index: number; aspect: '16:9' | '9:16' | 'Stil'; text: string }
 // Checks that do not need a canvas, so they run on every edit and in tests.
@@ -43,8 +44,51 @@ export function audit(scenes: Scene[]): Finding[] {
               .join(', ') +
             (pairs.length > 2 ? ' ve ' + (pairs.length - 2) + ' çift daha' : ''),
         })
+    const code = !!s.code?.text.trim()
+    const terminal = sceneHasTerminal(s.marks)
+    if (code && terminal)
+      out.push({
+        index,
+        aspect: 'Stil',
+        text: 'Kod paneli ve terminal aynı sahnede · terminal gösterilmez',
+      })
+    // A command that breaks over many rows pushes the rest of the terminal out of view.
+    if (terminal && !code)
+      for (const m of s.marks ?? []) {
+        if (m.type !== 'term') continue
+        const rows = wrappedRows(
+          { line: m.line!, text: m.text ?? '', reply: m.reply ?? '', value: m.value ?? 0 },
+          true,
+        )
+        if (rows > 3)
+          out.push({
+            index,
+            aspect: '9:16',
+            text:
+              'Terminal satırı ' +
+              rows +
+              ' satıra bölünüyor (ekranda ' +
+              termRowsFit(true) +
+              ' satır var) · "' +
+              (m.text ?? '').slice(0, 24) +
+              '…"',
+          })
+      }
+    // A note holds two rows; Inter averages about half an em per character.
+    for (const m of s.marks ?? []) {
+      if (m.type !== 'note' || !m.text) continue
+      for (const vertical of [false, true]) {
+        const per = Math.floor(520 / ((vertical ? 28 : 24) * 0.52))
+        if (m.text.length + 2 > per * 2)
+          out.push({
+            index,
+            aspect: vertical ? '9:16' : '16:9',
+            text: 'Not iki satıra sığmıyor · "' + m.text.slice(0, 24) + '…"',
+          })
+      }
+    }
     // A subtitle must not cover a node label. The code panel moves the diagram, so skip it.
-    if (s.cues?.length && !s.code?.text.trim())
+    if (s.cues?.length && !code && !terminal)
       for (const vertical of [false, true]) {
         const top = Math.min(...s.cues.map((c) => captionRows(c.text, vertical, t.captionScale).top))
         const under = [
@@ -100,8 +144,8 @@ export function audit(scenes: Scene[]): Finding[] {
           aspect: '9:16',
           text: 'Altyazı ' + v.rows.length + ' satır · "' + cue.text.slice(0, 32) + '…"',
         })
-      // Code scenes stack the diagram low in 9:16; long captions would cover it.
-      else if (s.code?.text.trim() && v.top < 1360)
+      // Code and terminal scenes stack the diagram low in 9:16; long captions would cover it.
+      else if ((code || terminal) && v.top < 1360)
         out.push({ index, aspect: '9:16', text: 'Altyazı diyagramın üstüne biniyor' })
     }
   })

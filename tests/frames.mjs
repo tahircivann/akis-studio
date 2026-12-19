@@ -119,6 +119,39 @@ try {
         { id: 'n', type: 'note', t: 1, node: 'tool', text: 'Önce kuru çalıştır' },
       ],
     })
+    // A terminal beside the diagram, and notes of each tone on a node and on an edge (S36).
+    scenes.push({
+      id: 'terminal',
+      kind: 'flow',
+      seconds: 10,
+      notes: '',
+      title: 'Terminal · önce say, sonra onayla',
+      diagram: zones(),
+      marks: [
+        { id: 't1', type: 'term', t: 0.2, line: 'cmd', text: 'temizle --kuru --manifest sayim.json' },
+        { id: 't2', type: 'term', t: 0.9, line: 'out', text: 'Analitik depo · 1.240 satır silinecek' },
+        { id: 't3', type: 'term', t: 1.0, line: 'out', text: 'Veritabanı · 860 satır silinecek' },
+        { id: 't4', type: 'term', t: 1.4, line: 'ask', text: 'Ortam adını yaz:', reply: 'uretim' },
+        { id: 't5', type: 'term', t: 2.2, line: 'exit', value: 0 },
+        {
+          id: 'n1',
+          type: 'note',
+          t: 0.5,
+          from: 'tool',
+          to: 'iam',
+          text: 'Kimlik süresi dolarsa araç durur',
+          tone: 'warn',
+        },
+        {
+          id: 'n2',
+          type: 'note',
+          t: 0.5,
+          node: 'warehouse',
+          text: 'Silinenler geri gelmez',
+          tone: 'danger',
+        },
+      ],
+    })
     const sheets = {},
       prints = {}
     for (const look of themeIds)

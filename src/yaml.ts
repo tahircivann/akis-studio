@@ -38,7 +38,18 @@ function shortMark(m: Mark): Record<string, unknown> {
     case 'state':
       return { t, state: m.node, is: m.state }
     case 'note':
-      return { t, note: m.node, text: m.text ?? '' }
+      return {
+        t,
+        note: m.node ?? m.from + ' -> ' + m.to,
+        text: m.text ?? '',
+        ...(m.tone ? { tone: m.tone } : {}),
+      }
+    case 'term': {
+      const typed = m.typed === false ? { typed: false } : {}
+      if (m.line === 'exit') return { t, exit: m.value ?? 0 }
+      if (m.line === 'ask') return { t, ask: m.text, reply: m.reply ?? '', ...typed }
+      return { t, [m.line ?? 'out']: m.text, ...typed }
+    }
     case 'count':
       return { t, count: m.text, value: m.value }
     case 'step':
@@ -129,7 +140,8 @@ export function toYaml(p: Project): { text: string; media: Media } {
   })
   const head =
     '# Akış Studio projesi. Ses ve demo dosyaları adla gösterilir.\n' +
-    '# Olaylar: focus, send: a -> b, state + is, note + text, count + value, step + row + is, camera (+ zoom).\n'
+    '# Olaylar: focus, send: a -> b, state + is, note + text, count + value, step + row + is, camera (+ zoom),\n' +
+    '# note: a -> b (bağlantıya), tone: info | warn | danger; terminal: cmd, out, ask + reply, exit.\n'
   return { text: head + doc.toString({ lineWidth: 0 }), media }
 }
 
@@ -154,14 +166,39 @@ function longMark(e: unknown, j: number, bad: (text: string) => void): unknown {
     return clean({ ...base, type: 'send', from: m ? m[1] : '', to: m ? m[2] : '', text: e.text })
   }
   if ('state' in e) return clean({ ...base, type: 'state', node: e.state, state: e.is ?? 'ok' })
-  if ('note' in e) return clean({ ...base, type: 'note', node: e.note, text: e.text ?? '' })
+  if ('note' in e) {
+    // A note on an edge is written "a -> b".
+    const edge = typeof e.note === 'string' && e.note.match(arrow)
+    return clean({
+      ...base,
+      type: 'note',
+      node: edge ? undefined : e.note,
+      from: edge ? edge[1] : undefined,
+      to: edge ? edge[2] : undefined,
+      text: e.text ?? '',
+      tone: e.tone,
+    })
+  }
+  for (const line of ['cmd', 'out', 'ask', 'exit'] as const)
+    if (line in e)
+      return clean({
+        ...base,
+        type: 'term',
+        line,
+        text: line === 'exit' ? undefined : typeof e[line] === 'number' ? String(e[line]) : e[line],
+        value: line === 'exit' ? e.exit : undefined,
+        reply: line === 'ask' ? (e.reply ?? '') : undefined,
+        typed: e.typed,
+      })
   if ('count' in e) return clean({ ...base, type: 'count', text: e.count, value: e.value })
   if ('step' in e)
     return clean({ ...base, type: 'step', node: e.step, row: e.row, state: e.is ?? 'done' })
   // camera: a node to frame, or nothing for the whole diagram.
   if ('camera' in e)
     return clean({ ...base, type: 'camera', node: e.camera || undefined, zoom: e.zoom })
-  bad('Olay türü anlaşılamadı: focus, send, state, note, count, step, camera ya da type yaz')
+  bad(
+    'Olay türü anlaşılamadı: focus, send, state, note, count, step, camera, cmd, out, ask, exit ya da type yaz',
+  )
   return { ...e, ...base }
 }
 // Diagram shortcuts: "a -> b" edges and default part, colour and size for nodes.

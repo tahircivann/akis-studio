@@ -28,6 +28,7 @@ import {
   groupFont,
   labelBoxes,
   nodeLabelBoxes,
+  edgeLabelBoxes,
   listBoxes,
   listState,
   rowIcons,
@@ -46,6 +47,7 @@ import {
   type Mark,
 } from './marks.ts'
 import { type Theme, theme } from './theme.ts'
+import { termBox, termRows, typingNow, type Tone as TermTone } from './terminal.ts'
 import {
   trafficEvents,
   trafficState,
@@ -860,54 +862,163 @@ function noteLayer(
     }),
     ...listBoxes(d, vertical, status).map((b) => ({ ...b, owner: b.node })),
   ]
+  // Edge label pills and notes already placed are in the way too.
+  const pills = [
+    ...edgeLabelBoxes(d, vertical, status).map((b) => ({ ...b, owner: -3 })),
+    // Group titles, as drawn in the base layer.
+    ...groupBoxes(d, vertical, status).map((g) => {
+      const f = groupFont(vertical)
+      return {
+        x: g.x + 14,
+        y: g.y + 8,
+        w: Math.min(g.w - 28, g.label.length * f * 0.6 + 12),
+        h: f + 12,
+        owner: -3,
+      }
+    }),
+  ]
+  const placed: { x: number; y: number; w: number; h: number; owner: number }[] = []
+  const toneInk = { info: t.info, warn: t.warn, danger: t.fail }
+  const right = vertical ? 900 : 1600
   for (const note of ev.notes) {
-    const n = at.get(note.node)
-    if (!n) continue
-    const own = d.nodes.findIndex((k) => k.id === note.node)
-    const stated = d.nodes.find((k) => k.id === note.node)?.state
     const size = vertical ? 28 : 24
-    const h0 = size + 22
-    // The note sits above the node, and above its state chip when it has one.
-    const top = stated ? n[3] - 290 * n[4] - (vertical ? 22 : 18) - 6 : n[3] - 270 * n[4]
-    const x = n[2]
-    let y = top - 12 - h0 / 2
+    const lead = Math.round(size * 1.25)
     c.font = '600 ' + size + 'px Inter'
-    const w0 = Math.min(520, c.measureText(note.text).width) + 32
-    // If the space above is taken by another node or its label, the note goes under its own label.
-    const hits = (yy: number) =>
-      blockers.some(
-        (b) =>
-          b.owner !== own &&
-          b.x < x + w0 / 2 &&
-          x - w0 / 2 < b.x + b.w &&
-          b.y < yy + h0 / 2 + 12 &&
-          yy - h0 / 2 < b.y + b.h,
+    const rows = noteRows(c, noteIcons[note.tone] + ' ' + note.text, noteWidth)
+    const w = Math.max(...rows.map((r) => c.measureText(r).width)) + 32
+    const h = rows.length * lead + 18
+    // Candidate places in order of preference; the first clear one wins, else the least covered.
+    // ax, ay: the point the note refers to; a note further away gets a thin leader line to it.
+    type Spot = { x: number; y: number; tip: 'down' | 'up' | null; ax: number; ay: number }
+    const spots: Spot[] = []
+    let own = -1,
+      tipX = 0
+    if (note.edge) {
+      const a = at.get(note.edge.from),
+        e = at.get(note.edge.to)
+      if (!a || !e) continue
+      const m = edgeMid({ x: a[2], y: a[3] }, { x: e[2], y: e[3] })
+      const gap = edgeFont(vertical) / 2 + 20
+      tipX = m.x
+      const pill = edgeFont(vertical) / 2 + 6
+      for (const k of [0, 1, 2])
+        spots.push(
+          { x: m.x, y: m.y - gap - h / 2 - k * (h + 14), tip: 'down', ax: m.x, ay: m.y - pill },
+          { x: m.x, y: m.y + gap + h / 2 + k * (h + 14), tip: 'up', ax: m.x, ay: m.y + pill },
+        )
+      spots.push(
+        { x: m.x + w / 2 + 40, y: m.y, tip: null, ax: m.x, ay: m.y },
+        { x: m.x - w / 2 - 40, y: m.y, tip: null, ax: m.x, ay: m.y },
       )
-    const below = hits(y)
-    if (below) y = labels[own].y + labels[own].h + 16 + h0 / 2
+    } else {
+      const n = at.get(note.node)
+      if (!n) continue
+      own = d.nodes.findIndex((k) => k.id === note.node)
+      const stated = d.nodes[own]?.state
+      // Above the node (and its state chip), else under its own label.
+      const top = stated ? n[3] - 290 * n[4] - (vertical ? 22 : 18) - 6 : n[3] - 270 * n[4]
+      tipX = n[2]
+      const under = labels[own].y + labels[own].h
+      for (const k of [0, 1])
+        spots.push(
+          { x: n[2], y: top - 12 - h / 2 - k * (h + 14), tip: 'down', ax: n[2], ay: top },
+          { x: n[2], y: under + 16 + h / 2 + k * (h + 14), tip: 'up', ax: n[2], ay: under + 4 },
+        )
+    }
+    const covered = (s: Spot) => {
+      let sum = 0
+      for (const b of [...blockers, ...pills, ...placed]) {
+        if (b.owner === own && own >= 0) continue
+        const ox = Math.min(s.x + w / 2, b.x + b.w) - Math.max(s.x - w / 2, b.x)
+        const oy = Math.min(s.y + h / 2 + 8, b.y + b.h) - Math.max(s.y - h / 2 - 8, b.y)
+        if (ox > 0 && oy > 0) sum += ox * oy
+      }
+      return sum
+    }
+    for (const s of spots) s.x = Math.max(w / 2 + 12, Math.min(right - w / 2 - 12, s.x))
+    let best = spots[0],
+      least = Infinity
+    for (const s of spots) {
+      const v = covered(s)
+      if (v < least - 1) {
+        best = s
+        least = v
+      }
+      if (v === 0) break
+    }
+    const { x, y } = best
+    placed.push({ x: x - w / 2, y: y - h / 2, w, h, owner: -4 })
     c.save()
     c.globalAlpha = note.alpha
-    c.font = '600 ' + size + 'px Inter'
     c.textAlign = 'center'
     c.textBaseline = 'middle'
-    const w = Math.min(520, c.measureText(note.text).width) + 32,
-      h = h0
+    const px = Math.max(x - w / 2 + 22, Math.min(x + w / 2 - 22, tipX))
     c.fillStyle = t.panel
-    c.strokeStyle = t.warn
-    c.lineWidth = 2
+    c.strokeStyle = toneInk[note.tone]
+    c.lineWidth = note.tone === 'danger' ? 3 : 2
     c.beginPath()
     c.roundRect(x - w / 2, y - h / 2, w, h, 12)
-    const edge = below ? y - h / 2 : y + h / 2,
-      tip = below ? -12 : 12
-    c.moveTo(x - 10, edge)
-    c.lineTo(x, edge + tip)
-    c.lineTo(x + 10, edge)
+    if (best.tip) {
+      const edge = best.tip === 'up' ? y - h / 2 : y + h / 2,
+        tip = best.tip === 'up' ? -12 : 12
+      c.moveTo(px - 10, edge)
+      c.lineTo(px, edge + tip)
+      c.lineTo(px + 10, edge)
+    }
     c.fill()
     c.stroke()
-    c.fillStyle = t.label
-    c.fillText(note.text, x, y + 1, 520)
+    // A leader line when the note had to move away from what it refers to.
+    const from: [number, number] = best.tip
+      ? [px, best.tip === 'up' ? y - h / 2 - 12 : y + h / 2 + 12]
+      : [best.ax < x ? x - w / 2 : x + w / 2, y]
+    if (Math.hypot(from[0] - best.ax, from[1] - best.ay) > 6) {
+      c.beginPath()
+      c.setLineDash([6, 6])
+      c.moveTo(from[0], from[1])
+      c.lineTo(best.ax, best.ay)
+      c.stroke()
+      c.setLineDash([])
+      circle(c, best.ax, best.ay, 4, toneInk[note.tone])
+    }
+    rows.forEach((r, k) => {
+      const ry = y - (rows.length * lead) / 2 + lead * (k + 0.5) + 1
+      // The symbol takes the tone colour; the words stay in the label colour.
+      if (k === 0) {
+        const icon = noteIcons[note.tone] + ' '
+        const full = c.measureText(r).width
+        const iw = c.measureText(icon).width
+        c.textAlign = 'left'
+        c.fillStyle = toneInk[note.tone]
+        c.fillText(icon, x - full / 2, ry)
+        c.fillStyle = t.label
+        c.fillText(r.slice(icon.length), x - full / 2 + iw, ry)
+        c.textAlign = 'center'
+      } else {
+        c.fillStyle = t.label
+        c.fillText(r, x, ry)
+      }
+    })
     c.restore()
   }
+}
+export const noteIcons = { info: 'ℹ', warn: '⚠', danger: '⛔' } as const
+export const noteWidth = 520
+// Greedy word wrap into at most two rows; a longer note ends with an ellipsis.
+function noteRows(c: C, text: string, max: number) {
+  const words = text.split(/\s+/)
+  const rows: string[] = []
+  let cur = ''
+  for (const word of words) {
+    const next = cur ? cur + ' ' + word : word
+    if (c.measureText(next).width <= max || !cur) cur = next
+    else {
+      rows.push(cur)
+      cur = word
+    }
+  }
+  rows.push(cur)
+  if (rows.length > 2) rows.splice(1, rows.length - 1, rows.slice(1).join(' ').slice(0, 38) + '…')
+  return rows
 }
 // A counter in the top-right corner, under the other tags.
 function counter(c: C, text: string, vertical: boolean, t: Theme, row: number) {
@@ -1133,6 +1244,59 @@ const panelRect = (vertical: boolean) =>
   vertical
     ? { x: 40, y: 330, w: 820, h: 440, font: 24, row: 34 }
     : { x: 36, y: 150, w: 740, h: 560, font: 25, row: 37 }
+// The terminal panel: a title bar, then the newest lines that fit, typed as they are written.
+function terminalPanel(c: C, ev: EventState, time: number, vertical: boolean, t: Theme) {
+  const b = termBox(vertical)
+  const ink: Record<TermTone, string> = {
+    prompt: t.ok,
+    cmd: '#e8edf7',
+    out: '#b9c3d6',
+    ask: t.warn,
+    reply: '#ffffff',
+    ok: t.ok,
+    fail: t.fail,
+  }
+  c.save()
+  c.fillStyle = '#0a1020f2'
+  c.strokeStyle = '#2b3650'
+  c.lineWidth = 2
+  c.beginPath()
+  c.roundRect(b.x, b.y, b.w, b.h, 18)
+  c.fill()
+  c.stroke()
+  c.fillStyle = '#ffffff0d'
+  c.beginPath()
+  c.roundRect(b.x + 2, b.y + 2, b.w - 4, b.head - 4, [16, 16, 0, 0])
+  c.fill()
+  ;['#ff6b6b', '#ffba50', '#3ddc97'].forEach((col, i) =>
+    circle(c, b.x + 26 + i * 22, b.y + b.head / 2, 6, col),
+  )
+  c.font = '500 ' + Math.round(b.font * 0.8) + 'px Mono'
+  c.fillStyle = t.muted
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillText('terminal', b.x + b.w / 2, b.y + b.head / 2)
+  c.textAlign = 'left'
+  c.font = '500 ' + b.font + 'px Mono'
+  const blink = typingNow(ev.term) || Math.floor(time * 2) % 2 === 0
+  const cw = c.measureText('M').width
+  termRows(ev.term, ev.cursor, vertical).forEach((row, i) => {
+    const y = b.y + b.head + 10 + i * b.row + b.row / 2
+    let x = b.x + b.pad
+    c.globalAlpha = row.alpha
+    for (const s of row.spans) {
+      c.fillStyle = ink[s.tone]
+      c.font = (s.tone === 'reply' ? '700 ' : '500 ') + b.font + 'px Mono'
+      c.fillText(s.text, x, y)
+      x += cw * [...s.text].length
+    }
+    if (row.cursor && blink) {
+      c.fillStyle = t.ok
+      c.fillRect(x + 2, y - b.font * 0.55, cw * 0.62, b.font * 1.1)
+    }
+  })
+  c.restore()
+}
 const tokenColor: Record<Token['kind'], string> = {
   plain: '#e8edf7',
   keyword: '#a382ff',
@@ -1439,7 +1603,9 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     const edges = d.edges.map((e) => [at.get(e.from)!, at.get(e.to)!])
     const cut = d.edges.map((e) => !!e.blocked)
     const code = scene.code?.text.trim() ? scene.code : null
-    const box = code && !thumb ? diagramBox(vertical) : null
+    // A scene with terminal lines puts them where the code panel would be (S36).
+    const terminal = !code && !!marks?.some((m) => m.type === 'term')
+    const box = (code || terminal) && !thumb ? diagramBox(vertical) : null
     const key = JSON.stringify([
       scene.kind,
       scene.title,
@@ -1704,6 +1870,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
           })
         : nodes
       if (code && box) codePanel(c, code, seen, box, time, vertical, look)
+      if (terminal && box && events) terminalPanel(c, events, time, vertical, look)
       if (scene.sim) simTag(c, vertical, look)
       if (stride > 1)
         tag(
