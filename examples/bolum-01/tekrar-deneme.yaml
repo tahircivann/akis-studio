@@ -1,0 +1,173 @@
+# Belgeden taslak: tekrar-deneme.md · modelsiz
+# Stüdyoda YAML panelinden aç ya da: npm run render -- tekrar-deneme.yaml
+name: Tekrar deneme neden her şeyi bozabilir?
+scenes:
+  - title: Tekrar deneme neden her şeyi bozabilir?
+    kind: text
+    seconds: 15
+    notes: Bir servis yavaşladı ve istekler zaman aşımına düştü. İstemci işini yaptı ve yeniden denedi. Birkaç saniye sonra yavaş olan servis tamamen çöktü. Sorun yavaşlık değil, iyi niyetli tekrar denemelerdi.
+  - title: Bir istek, üç katman
+    kind: flow
+    seconds: 13
+    notes: İstemci, ağ geçidi ve sipariş servisi arka arkaya duruyor. Sipariş servisi de veritabanına gidiyor. Her katman kendi zaman aşımını ve kendi tekrar deneme kuralını taşıyor.
+    diagram:
+      nodes:
+        - id: rack
+          item: rack
+          hue: blue
+          x: 440
+          y: 450
+          label: Sipariş servisi
+          list:
+            rows:
+              - İstemci ağ geçidine istek…
+              - Ağ geçidi sipariş servisine…
+              - Sipariş servisi veritabanını…
+              - Yanıt aynı yoldan geri döner
+            side: below
+        - { id: laptop, item: laptop, hue: blue, x: 1160, y: 240, label: İstemci }
+        - { id: load, item: load, hue: blue, x: 1160, y: 450, label: Ağ geçidi }
+        - { id: data, item: data, hue: purple, x: 1160, y: 660, label: Veritabanı }
+      edges:
+        - rack -> laptop
+        - laptop -> load
+        - load -> data
+    events:
+      - { t: 0.5, focus: rack }
+      - { t: 1, step: rack, row: 1, is: run }
+      - { t: 1.2, send: rack -> laptop }
+      - { t: 3.1, step: rack, row: 1, is: done }
+      - { t: 3.6, step: rack, row: 2, is: run }
+      - { t: 3.7, send: laptop -> load }
+      - { t: 5.7, step: rack, row: 2, is: done }
+      - { t: 6.2, send: load -> data }
+      - { t: 6.3, step: rack, row: 3, is: run }
+      - { t: 8.4, step: rack, row: 3, is: done }
+      - { t: 8.9, step: rack, row: 4, is: run }
+      - { t: 11, step: rack, row: 4, is: done }
+      - { t: 12.6, focus: null }
+  - title: Zaman aşımı ne söyler?
+    kind: flow
+    seconds: 14
+    notes: Veritabanı yavaşladığında sipariş servisi yanıt bekler. Ağ geçidi beklemekten vazgeçer ve hata döner. Ama veritabanı işi hâlâ yapıyor. Zaman aşımı sadece beklemeyi bıraktığımızı söyler, işin durduğunu söylemez.
+    diagram:
+      nodes:
+        - { id: data, item: data, hue: purple, x: 320, y: 380, label: Veritabanı }
+        - { id: rack, item: rack, hue: blue, x: 640, y: 540, label: Sipariş servisi }
+        - { id: clock, item: clock, hue: blue, x: 960, y: 380, label: Zamanlayıcı }
+        - { id: load, item: load, hue: blue, x: 1280, y: 540, label: Ağ geçidi }
+      edges:
+        - data -> rack
+        - rack -> clock
+        - clock -> load
+    events:
+      - { t: 0.5, focus: rack }
+      - { t: 1.2, send: data -> rack }
+      - { t: 3.7, send: rack -> clock }
+      - { t: 6.2, send: clock -> load }
+      - { t: 7.7, note: rack, text: "Zaman aşımı, sunucuda ne olduğunu tek başına söylemez.", tone: info }
+      - { t: 13.6, focus: null }
+  - title: Tekrar denemeler çarpılır
+    kind: flow
+    seconds: 21
+    notes: Her katman üç kez denerse, istemcinin tek isteği veritabanına yirmi yedi istek olarak ulaşır. Yavaşlayan veritabanı, tam en zayıf anında yirmi yedi kat yük alır. Kuyruk uzar, yanıt süresi artar, daha çok istek zaman aşımına düşer ve daha çok tekrar deneme başlar.
+    diagram:
+      nodes:
+        - { id: laptop, item: laptop, hue: blue, x: 320, y: 450, label: İstemci }
+        - { id: data, item: data, hue: purple, x: 800, y: 450, label: Veritabanı }
+        - { id: queue, item: queue, hue: blue, x: 1280, y: 450, label: Kuyruk }
+      edges:
+        - laptop -> data
+        - data -> queue
+    events:
+      - { t: 0.5, focus: laptop }
+      - { t: 1.2, send: laptop -> data }
+      - { t: 3.7, send: data -> queue }
+      - { t: 11.6, note: queue, text: "Üç katman, üçer deneme: bir istek yirmi yedi istek olur.", tone: warn }
+      - { t: 20.6, focus: null }
+  - title: Herkes aynı anda dener
+    kind: flow
+    seconds: 12
+    notes: Bütün istemciler aynı kuralla, aynı anda bekleyip aynı anda yeniden denerse yük dalgalar hâlinde gelir. Servis biraz toparlanır, dalga gelir, yine düşer.
+    diagram:
+      nodes:
+        - { id: laptop, item: laptop, hue: blue, x: 320, y: 450, label: İstemci }
+        - { id: clock, item: clock, hue: blue, x: 800, y: 450, label: Zamanlayıcı }
+        - { id: rack, item: rack, hue: blue, x: 1280, y: 450, label: Servis }
+      edges:
+        - laptop -> clock
+        - clock -> rack
+    events:
+      - { t: 0.5, focus: rack }
+      - { t: 1.2, send: laptop -> clock }
+      - { t: 3.7, send: clock -> rack }
+      - { t: 11.6, focus: null }
+  - title: Bekle, dağıt, sınırla
+    kind: flow
+    seconds: 20
+    notes: "Çözüm tekrar denemeyi yasaklamak değil, onu terbiye etmek. Her denemede bekleme süresini katla. Bekleme süresine rastgelelik ekle ki istemciler aynı anda gelmesin. Tekrar denemeyi tek bir katmanda yap. Toplam tekrar sayısına bir bütçe koy: istekler yüzde onu geçerse yeniden deneme."
+    diagram:
+      nodes:
+        - id: clock
+          item: clock
+          hue: blue
+          x: 320
+          y: 450
+          label: Zamanlayıcı
+          list:
+            rows:
+              - Üstel bekleme
+              - Rastgele sapma
+              - Tek katmanda deneme
+              - Tekrar bütçesi
+            side: below
+        - { id: laptop, item: laptop, hue: blue, x: 1280, y: 450, label: İstemci }
+      edges:
+        - clock -> laptop
+    events:
+      - { t: 0.5, focus: clock }
+      - { t: 1, step: clock, row: 1, is: run }
+      - { t: 1.2, send: clock -> laptop }
+      - { t: 3.4, step: clock, row: 1, is: done }
+      - { t: 4, step: clock, row: 2, is: run }
+      - { t: 6.4, step: clock, row: 2, is: done }
+      - { t: 7, step: clock, row: 3, is: run }
+      - { t: 9.4, step: clock, row: 3, is: done }
+      - { t: 10, step: clock, row: 4, is: run }
+      - { t: 12.4, step: clock, row: 4, is: done }
+      - { t: 19.6, focus: null }
+  - title: Devre kesici
+    kind: flow
+    seconds: 15
+    notes: Hatalar belirli bir oranı geçtiğinde devre kesici açılır ve istekleri hemen reddeder. Böylece yavaşlayan servis nefes alır. Kısa bir süre sonra birkaç deneme isteği geçer, servis toparlandıysa devre kapanır.
+    diagram:
+      nodes:
+        - { id: lock, item: lock, hue: blue, x: 320, y: 450, label: Devre kesici }
+        - { id: rack, item: rack, hue: blue, x: 1280, y: 450, label: Servis }
+      edges:
+        - lock -> rack
+    events:
+      - { t: 0.5, focus: rack }
+      - { t: 1.2, send: lock -> rack }
+      - { t: 8.3, note: rack, text: Para veya stok değiştiren bir isteği yeniden deniyorsan aynı işlem…, tone: danger }
+      - { t: 14.6, focus: null }
+  - title: Ne öğrendik?
+    kind: flow
+    seconds: 12
+    notes: Tekrar deneme bir güvenlik ağı, ama ağ herkesi aynı anda taşımaya çalışırsa yırtılır. Bekle, dağıt, sınırla ve yük çok artınca kapıyı kapat.
+    diagram:
+      nodes:
+        - { id: lock, item: lock, hue: blue, x: 320, y: 450, label: Devre kesici }
+        - { id: rack, item: rack, hue: blue, x: 1280, y: 450, label: Servis }
+      edges:
+        - lock -> rack
+    events:
+      - { t: 0.5, focus: rack }
+      - { t: 1.2, send: lock -> rack }
+      - { t: 11.6, focus: null }
+cards:
+  - { q: "Bir istek, üç katman hangi adımlardan oluşur?", a: "İstemci ağ geçidine istek gönderir, Ağ geçidi sipariş servisine iletir, Sipariş servisi veritabanını sorgular, Yanıt aynı yoldan geri döner" }
+  - { q: Zaman aşımı ne söyler? adımında neye dikkat edilir?, a: "Zaman aşımı, sunucuda ne olduğunu tek başına söylemez." }
+  - { q: Tekrar denemeler çarpılır adımında neye dikkat edilir?, a: "Üç katman, üçer deneme: bir istek yirmi yedi istek olur." }
+  - { q: "Bekle, dağıt, sınırla hangi adımlardan oluşur?", a: "Üstel bekleme, Rastgele sapma, Tek katmanda deneme, Tekrar bütçesi" }
+  - { q: Devre kesici adımında neye dikkat edilir?, a: Para veya stok değiştiren bir isteği yeniden deniyorsan aynı işlem anahtarını gönder. }

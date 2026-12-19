@@ -222,3 +222,30 @@ test('Yanlış yanıt bir kez düzeltilir, sonra önbellekten gelir', async () =
     /bu bilgisayar/,
   )
 })
+
+test('S41: ağ geçidi, devre kesici ve adı geçen servis tanınır; not iki satıra sığar', async () => {
+  const { noteChars } = await import('../src/readability.ts')
+  const o = parseDoc(
+    '# T\n\nBir. İki. Üç. Dört cümle.\n\n## A\n\nİstemci ağ geçidine, ağ geçidi sipariş servisine gider. Devre kesici açılır.\n\n> [!CAUTION]\n> Para veya stok değiştiren bir isteği yeniden deniyorsan aynı işlem anahtarını gönder.\n',
+  )
+  const parts = partsOf(o.sections[0].prose.join(' '), false).map((p) => p.label)
+  assert.deepEqual(parts, ['İstemci', 'Ağ geçidi', 'Sipariş servisi', 'Devre kesici'])
+  const d = draftFromOutline(o)
+  // The whole short introduction opens the video.
+  assert.equal(d.scenes[0].notes, 'Bir. İki. Üç. Dört cümle.')
+  const note = d.scenes[1].events.find((e) => e.note)
+  assert.ok(note.text.length <= noteChars, note.text)
+  const r = fromYaml(toDraftYaml(d))
+  assert.ok(r.ok)
+})
+
+test('S41: listeli bölümde liste sahibi solda, diğerleri sağda', () => {
+  const o = parseDoc(
+    '## A\n\nVeritabanı, sipariş servisi ve kuyruk birlikte çalışır.\n\n1. Bir adım\n2. İki adım\n',
+  )
+  const d = draftFromOutline(o)
+  const nodes = d.scenes[1].diagram.nodes
+  assert.ok(nodes[0].list)
+  assert.equal(nodes[0].x, 440)
+  assert.ok(nodes.slice(1).every((n) => n.x === 1160))
+})

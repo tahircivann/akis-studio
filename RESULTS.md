@@ -266,6 +266,35 @@ Tarayıcı süreçlerinin RSS değerleri iki saniyede bir toplandı. Paylaşıla
 - Testler: 8 yeni birim testi (cümleler, bölme, okuma hızıyla dağıtım, duraklamalara hizalama, süre ve ölçekleme, okuma ekranı, `say`, diyagram kutusu). Komut satırı testi sentetik bir WAV ile: altyazılar 0,3 ve 4,0 saniyedeki konuşma başlangıçlarına oturdu; `--fit` ve `--no-say` denendi. Tarayıcıda sahte mikrofonla kayıt, okuma ekranının ilerlemesi ve ↑ ile düzeltme, kayıt sonrası altyazı, süre önerisinin olayları ölçeklemesi denendi. 119 birim testi, 100 kare, tarayıcı uçtan uca, stüdyo, kurtarma, eşzamanlama, demo, gizlilik, Shorts, komut satırı ve taslak testleri geçti.
 - Gerçek bir sesle denenmedi; hizalama şiddete dayalı olduğu için gürültülü ortamda ya da müzik altında kayabilir. Gerçek kayıtla ilk deneme S41'de.
 
+## S41 · İlk gerçek bölüm (üretim aşaması)
+
+Konu: "Tekrar deneme neden her şeyi bozabilir?" Kaynak, taslak ve bölüm [`examples/bolum-01`](examples/bolum-01) altında; tüm adlar genel.
+
+| Adım | Süre | Not |
+|---|---|---|
+| Belge → taslak (`npm run draft --no-model`) | 0,5 sn | 7 bölüm, okunurluk ve gizlilik temiz |
+| Taslaktan bölüme düzenleme | ölçülmedi | Trafik, sayaç ve devre kesici durumları elle eklendi; 9:16 konumları elle verildi |
+| Denetim (`--check --fit`) | ~5 sn | 9 sahne, 181 sn; okunurluk 0, gizlilik 0 |
+| 16:9 1080p üretim | 102 sn | 3:01, 87 MB, SRT ve VTT |
+| 9:16 Shorts (`--scene 1,4-6`) | 16 sn | 4 sahne, 82 sn |
+
+Makine süreleri bu ortamda ölçüldü; insan adımları (düzenleme, seslendirme, yükleme) kanal sahibi tarafından ölçülecek.
+
+Üretim sırasında bulunan ve düzeltilenler:
+
+- Taslak "ağ geçidi/gateway" ve "devre kesici" kavramlarını tanımıyordu; artık tanıyor. Metinde adı geçen servis ("sipariş servisi") etiket oluyor.
+- Büyük harfle başlayan Türkçe sözcükler ("İstemci") rollerle eşleşmiyordu (`/i` noktalı İ'yi katlamıyor); arama Türkçe küçük harfle de yapılıyor.
+- Taslak notları iki satıra sığmayabiliyordu; not uzunluğu okunurluk denetiminin sınırıyla kesiliyor. Açılış cümleleri yarıda kesilmiyor.
+- Liste sahibi ortadaysa liste komşu düğümün üstüne biniyordu; sahibi başa alınıp yıldız yerleşimi kullanılıyor.
+- `--fit` sahneleri kısaltabiliyordu; artık yalnızca uzatıyor. `--scene` aralık kabul ediyor (`4-6`, `1,4-6`); bulgular özgün sahne numarasıyla yazılıyor.
+- Not balonu kameranın nefes yakınlaşmasında kare kenarında kesiliyordu; kenar payı eklendi.
+
+Açık kalanlar issue oldu: [S42 · Taslak hazır animasyonları seçsin](https://github.com/tahircivann/akis-studio/issues/59), [S43 · 9:16 kod ve terminal sahnelerinde diyagram küçük](https://github.com/tahircivann/akis-studio/issues/60), [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61).
+
+Testler: 2 yeni birim testi (ağ geçidi, devre kesici, adı geçen servis, büyük İ, not uzunluğu; liste yerleşimi), komut satırı testinde sahne aralıkları. 121 birim testi, 100 kare, komut satırı ve taslak testleri geçti.
+
+Bekleyenler: seslendirme, kanala yükleme ve bir hafta sonra YouTube Studio'dan izlenme süresi ve izleyici tutma. Sayılar gelmeden yazılmayacak.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

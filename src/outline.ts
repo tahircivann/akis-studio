@@ -5,6 +5,7 @@
 import { Document, isMap, isSeq } from 'yaml'
 import { type Item } from './diagram.ts'
 import { textLimits, type NoteTone } from './marks.ts'
+import { noteChars } from './readability.ts'
 import { defaultWpm, speakSeconds, target, words } from './plan.ts'
 
 export type Warning = { tone: NoteTone; text: string }
@@ -264,6 +265,8 @@ export function anonymize(text: string, map: Map<string, string>) {
 // Words that point at a part of the system. Labels are generic, so no internal name reaches the screen.
 export const roles: [RegExp, Item, string][] = [
   [/yük dengeleyici|load balancer/i, 'load', 'Yük dengeleyici'],
+  [/ağ geçidi|gateway|\bproxy/i, 'load', 'Ağ geçidi'],
+  [/devre kesici|circuit breaker/i, 'lock', 'Devre kesici'],
   [
     /veritaban|database|\bdb\b|postgres|mysql|tablo|\btable|sql|kayıt|depo\b|depolar|depoda|depodan/i,
     'data',
@@ -281,6 +284,22 @@ export const roles: [RegExp, Item, string][] = [
   [/dosya|\bfile|bucket|depolama|storage|yedek|backup|\blog/i, 'file', 'Dosya'],
   [/bulut|cloud|\bgcp\b|\baws\b|azure/i, 'cloud', 'Bulut'],
 ]
+// /i does not fold the Turkish İ and I, so the text is also searched in Turkish lower case
+// (same length, so positions agree). Words such as API still match in the original.
+function find(re: RegExp, text: string) {
+  const at = [text.search(re), text.toLocaleLowerCase('tr').search(re)].filter((n) => n >= 0)
+  return at.length ? Math.min(...at) : -1
+}
+// A service the text names ("sipariş servisi") keeps that name; anything else gets the generic one.
+function named(text: string, item: Item, label: string) {
+  if (item !== 'rack') return label
+  const m = text.match(/(\p{L}{3,}) servis(?:i|ine|inden|inde|ini)?\b/iu)
+  if (!m || /^(bu|her|bir|o|şu|yavaşlayan|the)$/i.test(m[1])) return label
+  return (m[1][0].toLocaleUpperCase('tr') + m[1].slice(1).toLocaleLowerCase('tr') + ' servisi').slice(
+    0,
+    24,
+  )
+}
 const actors: Item[] = ['terminal', 'worker', 'rack', 'user', 'laptop']
 const stores: Item[] = ['data', 'redis', 'file']
 export type Part = { id: string; item: Item; label: string }
@@ -289,9 +308,11 @@ export type Part = { id: string; item: Item; label: string }
 // stays the same while the story moves on.
 export function partsOf(text: string, shell: boolean, before?: Part[]): Part[] {
   const found = roles
-    .map(([re, item, label]) => ({ item, label, at: text.search(re) }))
+    .map(([re, item, label]) => ({ item, label: named(text, item, label), at: find(re, text) }))
     .filter((p) => p.at >= 0)
     .sort((a, b) => a.at - b.at)
+    // One part per kind of thing: the first mention wins.
+    .filter((p, i, all) => all.findIndex((q) => q.item === p.item) === i)
   if (shell && !found.some((p) => p.item === 'terminal'))
     found.unshift({ item: 'terminal', label: 'Araç', at: -1 })
   if (found.length < 2 && before && before.length >= 2) {
@@ -359,15 +380,20 @@ export function narration(s: Section) {
 export function sectionScene(s: Section, look: SceneLook = {}, before?: Part[]) {
   const notes = look.narration ?? narration(s)
   const text = [s.title, ...s.prose, ...s.steps, ...s.warnings.map((w) => w.text)].join(' ')
-  const parts = look.parts ?? partsOf(text, s.shell.length > 0, before)
-  // A tool that works on several stores reaches each of them; anything else is a chain.
-  const star =
-    !look.flow && actors.includes(parts[0].item) && parts.slice(1).every((p) => stores.includes(p.item))
-  const spots = layout(parts.length, star)
+  let parts = look.parts ?? partsOf(text, s.shell.length > 0, before)
   const listed = s.steps.slice(0, 6)
   const shell = s.shell.slice(0, 8)
   // A list goes on the first part that does the work, below it.
   const owner = parts.find((p) => ['terminal', 'worker', 'rack', 'user'].includes(p.item)) ?? parts[0]
+  // Below a part in the middle a list would run into its neighbours, so that part moves first.
+  const i = parts.indexOf(owner)
+  if (listed.length && !shell.length && !look.flow && i > 0 && i < parts.length - 1)
+    parts = [owner, ...parts.filter((p) => p !== owner)]
+  // A tool that works on several stores reaches each of them; anything else is a chain.
+  const star =
+    !look.flow && actors.includes(parts[0].item) && parts.slice(1).every((p) => stores.includes(p.item))
+  // A part with a list keeps the left half to itself; the others stack on the right.
+  const spots = layout(parts.length, star || (listed.length > 0 && !shell.length && parts[0] === owner))
   const nodes = parts.map((p, i) => ({
     id: p.id,
     item: p.item,
@@ -425,11 +451,12 @@ export function sectionScene(s: Section, look: SceneLook = {}, before?: Part[]) 
   s.warnings.slice(0, 2).forEach((w, i) => {
     // A warning stays on screen for the last part of the scene, next to the part it is about.
     const about =
-      parts.find((p) => roles.find((r) => r[1] === p.item)?.[0].test(w.text)) ?? parts[parts.length - 1]
+      parts.find((p) => find(roles.find((r) => r[1] === p.item)?.[0] ?? /$^/, w.text) >= 0) ??
+      parts[parts.length - 1]
     events.push({
       t: round(Math.max(1.5, seconds * (0.55 + 0.15 * i))),
       note: about.id,
-      text: cut(w.text, textLimits.note),
+      text: cut(w.text, noteChars),
       tone: w.tone,
     })
   })
@@ -449,7 +476,11 @@ export function sectionScene(s: Section, look: SceneLook = {}, before?: Part[]) 
 // The whole document → a project. The opening states the promise; cards are taken from warnings and steps.
 export function draftFromOutline(o: Outline, looks: (SceneLook | undefined)[] = []): Draft {
   const intro = o.intro.join(' ')
-  const hook = sentences(intro).slice(0, 2).join(' ') || o.title + '. Adım adım bakalım.'
+  // The opening keeps the whole introduction while it is short enough to say in about 25 seconds.
+  const all = sentences(intro)
+  let hook = ''
+  for (const s of all) if (words(hook + ' ' + s) <= 55 || !hook) hook = (hook + ' ' + s).trim()
+  hook ||= o.title + '. Adım adım bakalım.'
   const scenes: Record<string, unknown>[] = [
     {
       title: cut(o.title, 40),

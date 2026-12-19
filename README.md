@@ -158,13 +158,13 @@ npm run render -- bolumler/kuyruk.yaml
 | `--out klasör` | Çıktı klasörü |
 | `--format 16x9` / `9x16` | Yalnızca bir format (varsayılan ikisi) |
 | `--height 720` | 720p (varsayılan 1080p) |
-| `--scene 3` | Yalnızca 3. sahne, hızlı deneme için |
+| `--scene 3` | Yalnızca 3. sahne; `4-6` ya da `1,4-6` gibi aralıklar Shorts için sahne seçer |
 | `--plain` | Altyazısı videoya yazılmamış video; SRT ve VTT yine yazılır |
 | `--sheet` | Her sahneden iki kare içeren kare sayfaları (PNG) |
 | `--block adlar.txt` | Videoda geçmemesi gereken adlar, her satıra bir ad |
 | `--check` | Yalnızca denetle, dosya yazma |
 | `--no-say` | Konuşma metninden altyazı üretme (altyazısı olmayan sahneler metinden altyazı alır) |
-| `--fit` | Kaydı olmayan sahnelerin süresini konuşma metnine göre ayarla; olaylar birlikte ölçeklenir |
+| `--fit` | Metni sahneden uzun olan kayıtsız sahneleri uzat; olaylar birlikte ölçeklenir (kısaltmaz) |
 | `--strict` | Okunurluk bulgusu varsa hata ver |
 | `--force` | Gizlilik bulgusu olsa da üret |
 | `--webm` | MP4 yerine WebM |
@@ -189,6 +189,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: videolar, path: videolar }
 ```
+
+### Örnek bölüm
+
+[`examples/bolum-01`](examples/bolum-01) gerçek bir bölümün kaynağıdır: genel adlarla yazılmış belge (`tekrar-deneme.md`), ondan çıkan taslak ve elle düzenlenmiş bölüm (`bolum.yaml`, dokuz sahne, konuşma metni `say` alanında).
+
+```bash
+npm run render -- examples/bolum-01/bolum.yaml --check --fit
+```
+
+```bash
+npm run render -- examples/bolum-01/bolum.yaml --fit --format 16x9
+```
+
+```bash
+npm run render -- examples/bolum-01/bolum.yaml --fit --format 9x16 --scene 1,4-6 --out shorts
+```
+
+Seslendirme stüdyonun okuma ekranıyla kaydedilir; kayıt bitince altyazı sese hizalanır.
 
 ## Belgeden video
 

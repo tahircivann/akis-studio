@@ -5,6 +5,8 @@ import { diagramFor, labelOverlaps, groupIssues, labelBoxes, listIssues, listBox
 import { eventIssues, sceneHasTerminal } from './marks.ts'
 import { termRowsFit, wrappedRows } from './terminal.ts'
 
+// A note holds two rows; Inter averages about half an em per character. The phone is narrower.
+export const noteChars = Math.floor(520 / (28 * 0.52)) * 2 - 2
 export type Finding = { index: number; aspect: '16:9' | '9:16' | 'Stil'; text: string }
 // Checks that do not need a canvas, so they run on every edit and in tests.
 export function audit(scenes: Scene[]): Finding[] {
@@ -74,7 +76,6 @@ export function audit(scenes: Scene[]): Finding[] {
               '…"',
           })
       }
-    // A note holds two rows; Inter averages about half an em per character.
     for (const m of s.marks ?? []) {
       if (m.type !== 'note' || !m.text) continue
       for (const vertical of [false, true]) {

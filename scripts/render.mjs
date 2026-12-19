@@ -6,7 +6,7 @@
 //   --out <klasör>       Output folder (default: next to the input)
 //   --format both|16x9|9x16
 //   --height 1080|720
-//   --scene <n>          Only scene n (counted from 1)
+//   --scene <n|a-b|a,b>  Only these scenes (counted from 1), e.g. a Shorts cut
 //   --plain              Videos without burned-in captions (SRT and VTT are still written)
 //   --webm               WebM (VP9) instead of MP4 (H.264)
 //   --sheet              Also write contact sheets (PNG)
@@ -15,7 +15,7 @@
 //   --force              Render even with privacy findings
 //   --check              Only check, write nothing
 //   --no-say             No captions made from the narration (notes / say)
-//   --fit                Scenes without a recording take the length their narration needs
+//   --fit                Scenes without a recording get longer when their narration needs it
 import { parseArgs } from 'node:util'
 import {
   createReadStream,
@@ -33,7 +33,7 @@ const usage = `Kullanım: npm run render -- <proje.yaml | proje.akis> [seçenekl
   --out <klasör>       Çıktı klasörü (varsayılan: girdinin yanı)
   --format both|16x9|9x16
   --height 1080|720
-  --scene <n>          Yalnızca n. sahne (1'den başlar)
+  --scene <n|a-b|a,b>  Yalnızca bu sahneler (1'den başlar), ör. Shorts için 4-6
   --plain              Altyazısı videoya yazılmamış video (SRT ve VTT yine yazılır)
   --webm               MP4 yerine WebM
   --sheet              Kare sayfaları (PNG)
@@ -42,7 +42,7 @@ const usage = `Kullanım: npm run render -- <proje.yaml | proje.akis> [seçenekl
   --force              Gizlilik bulgusu olsa da üret
   --check              Yalnızca denetle, dosya yazma
   --no-say             Konuşma metninden (notes / say) altyazı üretme
-  --fit                Kayıtsız sahnelerin süresini konuşma metnine göre ayarla`
+  --fit                Metni sahneden uzun olan kayıtsız sahneleri uzat`
 
 let args
 try {
@@ -84,9 +84,17 @@ if (!existsSync(input)) stop('Dosya bulunamadı: ' + input)
 if (!['.yaml', '.yml', '.akis'].includes(kind)) stop('Girdi .yaml, .yml ya da .akis olmalı.')
 if (!['both', '16x9', '9x16'].includes(o.format)) stop('--format both, 16x9 ya da 9x16 olmalı.')
 if (!['1080', '720'].includes(o.height)) stop('--height 1080 ya da 720 olmalı.')
-const scene = o.scene === undefined ? null : Number(o.scene)
-if (scene !== null && !(Number.isInteger(scene) && scene >= 1))
-  stop('--scene 1 ya da daha büyük bir tam sayı olmalı.')
+// "3", "4-6" or "1,4,5" → scene numbers, in the order given.
+const scene =
+  o.scene === undefined
+    ? null
+    : o.scene.split(',').flatMap((part) => {
+        const [a, b = a] = part.trim().split('-').map(Number)
+        if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a) return [NaN]
+        return Array.from({ length: b - a + 1 }, (_, k) => a + k)
+      })
+if (scene && (scene.some((n) => !Number.isInteger(n)) || new Set(scene).size !== scene.length))
+  stop('--scene bir sahne numarası (3), aralık (4-6) ya da liste (1,4,5) olmalı.')
 if (o.block && !existsSync(o.block)) stop('Yasaklı adlar dosyası bulunamadı: ' + o.block)
 const block = o.block ? readFileSync(o.block, 'utf8') : ''
 const out = resolve(o.out ?? dirname(input))
@@ -215,9 +223,10 @@ try {
       report.said = 0
       report.pace = []
       for (const [i, s] of project.scenes.entries()) {
-        if (!s.notes.trim()) continue
+        if (!s.notes.trim() || (job.scene && !job.scene.includes(i + 1))) continue
         const need = suggestSeconds(s.notes, wpm)
-        if (!s.voice && job.fit && Math.abs(need - s.seconds) >= 1.5) {
+        // --fit only lengthens: a shorter scene could cut its animation.
+        if (!s.voice && job.fit && need - s.seconds >= 1.5) {
           s.marks = scaleMarks(s.marks, s.seconds, need)
           s.seconds = need
         } else if (!s.voice && need > s.seconds + 1.5)
@@ -230,17 +239,18 @@ try {
       report.privacy = checkProject(project, job.block)
       let scenes = styled(project, project.scenes)
       if (job.scene !== null) {
-        if (job.scene > scenes.length)
+        const gone = job.scene.find((n) => n > scenes.length)
+        if (gone)
           return {
             ...report,
-            issues: ['Projede ' + scenes.length + ' sahne var; ' + job.scene + '. sahne yok.'],
+            issues: ['Projede ' + scenes.length + ' sahne var; ' + gone + '. sahne yok.'],
           }
-        scenes = [scenes[job.scene - 1]]
+        scenes = job.scene.map((n) => scenes[n - 1])
       }
       report.scenes = scenes.length
       report.seconds = duration(scenes)
       report.findings = audit(scenes).map(
-        (f) => 'Sahne ' + (job.scene ?? f.index + 1) + ' · ' + f.aspect + ' · ' + f.text,
+        (f) => 'Sahne ' + (job.scene?.[f.index] ?? f.index + 1) + ' · ' + f.aspect + ' · ' + f.text,
       )
       if (job.check || (report.privacy && !job.force) || (job.strict && report.findings.length))
         return report
@@ -283,7 +293,7 @@ try {
               const c = document.createElement('canvas')
               c.width = portrait ? 900 : 1600
               c.height = portrait ? 1600 : 900
-              makeRenderer(c)(s, job.scene ? job.scene - 1 : i, s.seconds * f)
+              makeRenderer(c)(s, job.scene ? job.scene[i] - 1 : i, s.seconds * f)
               sc.drawImage(c, ((i % per) * 2 + k) * w, Math.floor(i / per) * h, w, h)
             }
           })
