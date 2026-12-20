@@ -63,6 +63,39 @@ function face(c: C, p: P[], fill: string, edge: string, width = 2) {
 }
 
 type Look = ReturnType<typeof tones>
+
+// The surfaces the parts stand on. The light set is the default; a dark ground keeps the
+// parts' own vivid colours, since they no longer glare.
+export type Ground = {
+  plate: string
+  boardTop: string
+  boardLine: string
+  boardSide: string
+  strataA: string
+  strataB: string
+  shadow: string
+  calm: boolean
+}
+export const lightGround: Ground = {
+  plate: '#fbf8f1',
+  boardTop: '#ebe5d8',
+  boardLine: '#d3c8b3',
+  boardSide: '#d9cfbb',
+  strataA: '#b6a68a',
+  strataB: '#cbbfa6',
+  shadow: '#3a2f1f2e',
+  calm: true,
+}
+export const darkGround: Ground = {
+  plate: '#16213b',
+  boardTop: '#111a30',
+  boardLine: '#25365c',
+  boardSide: '#0c1426',
+  strataA: '#1e2c4c',
+  strataB: '#172340',
+  shadow: '#00000099',
+  calm: false,
+}
 // An axis-aligned block: its two visible sides and its top.
 function block(
   c: C,
@@ -147,11 +180,11 @@ function mark(c: C, pts: P[], color: string, width = 3) {
 }
 
 // Where the part stands: a pale plate with a dashed outline, like a station on a map.
-function plate(c: C, lift: number, ink: string) {
+function plate(c: C, lift: number, ink: string, g: Ground) {
   const s = 74
   const pts = [iso(-s, -s, 0, lift), iso(s, -s, 0, lift), iso(s, s, 0, lift), iso(-s, s, 0, lift)]
   c.save()
-  face(c, pts, '#fbf8f1', '#00000000', 0)
+  face(c, pts, g.plate, '#00000000', 0)
   c.setLineDash([9, 8])
   c.strokeStyle = ink + '55'
   c.lineWidth = 2
@@ -163,19 +196,19 @@ function plate(c: C, lift: number, ink: string) {
 }
 
 // One part of the system, centred on the origin, about as large as the glowing device it replaces.
-export function isoDevice(c: C, type: Item, col: string, ink: string) {
+export function isoDevice(c: C, type: Item, col: string, ink: string, g: Ground = lightGround) {
   c.save()
   c.scale(isoScale, isoScale)
-  drawPart(c, type, col, ink)
+  drawPart(c, type, col, ink, g)
   c.restore()
 }
 // Parts are modelled at this size and drawn a third larger, inside the glowing device's frame.
 const isoScale = 1.35
-function drawPart(c: C, type: Item, col: string, ink: string) {
+function drawPart(c: C, type: Item, col: string, ink: string, g: Ground) {
   const lift = 20
-  const t = tones(calmHue(col))
+  const t = tones(g.calm ? calmHue(col) : col)
   const light = blend(t.top, '#ffffff', 0.55)
-  plate(c, lift, ink)
+  plate(c, lift, ink, g)
   if (type === 'rack') {
     for (let i = 0; i < 3; i++) {
       const z = 6 + i * 52
@@ -348,14 +381,14 @@ function drawPart(c: C, type: Item, col: string, ink: string) {
 }
 
 // The board the whole system sits on: a pale plate with a cut edge showing its layers.
-export function board(c: C, x: number, y: number, w: number, h: number) {
+export function board(c: C, x: number, y: number, w: number, h: number, g: Ground = lightGround) {
   const r = 30,
     depth = 26
   c.save()
-  c.shadowColor = '#3a2f1f2e'
+  c.shadowColor = g.shadow
   c.shadowBlur = 40
   c.shadowOffsetY = 22
-  c.fillStyle = '#d9cfbb'
+  c.fillStyle = g.boardSide
   c.beginPath()
   c.roundRect(x, y + depth, w, h, r)
   c.fill()
@@ -365,13 +398,13 @@ export function board(c: C, x: number, y: number, w: number, h: number) {
   c.beginPath()
   c.roundRect(x, y + depth, w, h, r)
   c.clip()
-  c.fillStyle = '#b6a68a'
+  c.fillStyle = g.strataA
   c.fillRect(x, y + h + depth - 12, w, 12)
-  c.fillStyle = '#cbbfa6'
+  c.fillStyle = g.strataB
   c.fillRect(x, y + h + depth - 22, w, 10)
   c.restore()
-  c.fillStyle = '#ebe5d8'
-  c.strokeStyle = '#d3c8b3'
+  c.fillStyle = g.boardTop
+  c.strokeStyle = g.boardLine
   c.lineWidth = 2
   c.beginPath()
   c.roundRect(x, y, w, h, r)
@@ -404,7 +437,7 @@ export function dot(color: string, ink: string) {
     const x = s.getContext('2d')!
     x.beginPath()
     x.arc(24, 24, 15, 0, Math.PI * 2)
-    x.fillStyle = calmHue(color)
+    x.fillStyle = color
     x.fill()
     x.lineWidth = 4
     x.strokeStyle = ink

@@ -47,7 +47,7 @@ import {
   type Mark,
 } from './marks.ts'
 import { type Theme, theme } from './theme.ts'
-import { isoDevice, board, ground, dot } from './iso.ts'
+import { isoDevice, board, ground, dot, calmHue, darkGround, lightGround, type Ground } from './iso.ts'
 import { hookLine, hookFade } from './hook.ts'
 import { termBox, termRows, typingNow, type Tone as TermTone } from './terminal.ts'
 import {
@@ -133,13 +133,13 @@ function device(
   thumb: boolean,
   ink = '#edf3ff',
   halo = '#080d1a',
-  flat = false,
+  flat: Ground | null = null,
 ) {
   if (flat) {
     c.save()
     c.translate(cx, cy)
     c.scale(scale, scale)
-    isoDevice(c, type, col, ink)
+    isoDevice(c, type, col, ink, flat)
     c.restore()
     if (thumb) return
     c.font = '600 33px Inter'
@@ -626,7 +626,7 @@ function path(a: Node, b: Node) {
   return new CatmullRomCurve3(points)
 }
 const aDistance = (a: Node, b: Node) => Math.hypot(a[2] - b[2], a[3] - b[3])
-function link(c: C, a: Node, b: Node, t: number, still = false, ink = '') {
+function link(c: C, a: Node, b: Node, t: number, still = false, ink = '', soft = false) {
   const curve = path(a, b)
   const points = curve.getPoints(32).map((v) => [v.x, v.y] as P)
   // The light look (S55): a dashed ink route, and a solid dot travelling it.
@@ -643,7 +643,8 @@ function link(c: C, a: Node, b: Node, t: number, still = false, ink = '') {
     const span = 0.5 - ((a[4] + b[4]) * 65) / aDistance(a, b)
     const u = 0.5 + Math.max(0.15, span) * Math.sin(Math.PI * (cycle / 2.2 - 0.5))
     const v = curve.getPointAt(u)
-    c.drawImage(dot(returning ? b[1] : a[1], ink), v.x - 16, v.y - 16, 32, 32)
+    const col = returning ? b[1] : a[1]
+    c.drawImage(dot(soft ? calmHue(col) : col, ink), v.x - 16, v.y - 16, 32, 32)
     return
   }
   if (still) {
@@ -680,6 +681,10 @@ function link(c: C, a: Node, b: Node, t: number, still = false, ink = '') {
     circle(c, v.x, v.y, 6, '#ffffff')
   }
 }
+// The flat looks (S55): which surfaces they stand on, and whether neon hues are calmed.
+const groundOf = (t: Theme): Ground | null =>
+  t.flat === 'dark' ? darkGround : t.flat ? lightGround : null
+const paint = (t: Theme, col: string) => (t.flat === 'light' ? calmHue(col) : col)
 function background(c: C, t: Theme) {
   if (t.flat) return ground(c, t.bg, t.dots, 1600, 900)
   c.fillStyle = t.bg
@@ -859,7 +864,7 @@ function sendLayer(
     if (!forward && !d.edges.some((e) => e.from === s.to && e.to === s.from)) continue
     const [x, y] = along(track(a, b, !forward), s.u)
     const r = vertical ? 22 : 19
-    if (t.flat) c.drawImage(dot(t.info, t.label), x - r, y - r, r * 2, r * 2)
+    if (t.flat) c.drawImage(dot(paint(t, t.info), t.label), x - r, y - r, r * 2, r * 2)
     else c.drawImage(sprite(t.info), x - r * 1.4, y - r * 1.4, r * 2.8, r * 2.8)
     if (s.text) {
       c.save()
@@ -1735,6 +1740,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
           Math.max(vertical ? 200 : 126, y0),
           x1 - x0,
           y1 - Math.max(vertical ? 200 : 126, y0),
+          groundOf(look)!,
         )
       }
       // Groups sit behind everything else in the diagram.
@@ -1760,12 +1766,12 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       }
       edges.forEach(([a, b], i) => {
         dia.globalAlpha = cut[i] ? 0.13 : 1
-        link(dia, a, b, 0, true, look.flat ? look.label : '')
+        link(dia, a, b, 0, true, look.flat ? look.label : '', look.flat === 'light')
       })
       dia.globalAlpha = 1
       nodes.forEach((n, i) => {
         dia.globalAlpha = d.nodes[i].faded ? 0.37 : 1
-        device(dia, n, thumb || vertical, look.label, look.bg, look.flat)
+        device(dia, n, thumb || vertical, look.label, look.bg, groundOf(look))
         if (vertical) {
           dia.textAlign = 'center'
           dia.fillStyle = look.label
@@ -1895,7 +1901,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     } else if (!thumb && !d.traffic?.length && !events)
       edges.forEach(([a, b], i) => {
         if (cut[i]) return
-        link(c, a, b, time + i * 0.24, false, look.flat ? look.label : '')
+        link(c, a, b, time + i * 0.24, false, look.flat ? look.label : '', look.flat === 'light')
       })
     let traffic: TrafficState | undefined,
       stride = 1
@@ -1922,7 +1928,8 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
                 : look.info
         const [x, y] = along(tracks[p.flow][p.edge], p.u)
         c.globalAlpha = Math.max(0, Math.min(1, p.alpha))
-        if (look.flat) c.drawImage(dot(color, look.label), x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6)
+        if (look.flat)
+          c.drawImage(dot(paint(look, color), look.label), x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6)
         else c.drawImage(sprite(color), x - r, y - r, r * 2, r * 2)
       }
       c.globalAlpha = 1
