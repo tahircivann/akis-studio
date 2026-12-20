@@ -99,7 +99,7 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | [S42](RESULTS.md#s42--taslak-hazır-animasyonları-seçiyor) | Taslak animasyon seçiyor | Tamamlandı |
 | [S43](RESULTS.md#s43--916-kod-ve-terminal-sahnelerinde-büyük-diyagram) | 9:16 büyük diyagram | Tamamlandı |
 | [S47](RESULTS.md#s47--voicebox-ile-kendi-klon-sesinle-anlatım-kod) | Voicebox ile klon ses | Kod bitti; Türkçe kalite denemesi sende |
-| S24, S25, S27–S31, S35, S44, S45, S46 | Sıradaki işler | Açık |
+| S24, S25, S27–S31, S35, S44–S46, S48–S52 | Sıradaki işler | Açık |
 
 Test durumu: `npm test` 133 birim testi geçiyor. Kare karşılaştırması, stüdyo, demo, Shorts, render, taslak ve ses için ayrı tarayıcı testleri var ([Kaynaktan geliştirme](README.md#kaynaktan-geliştirme)).
 
@@ -110,11 +110,16 @@ Test durumu: `npm test` 133 birim testi geçiyor. Kare karşılaştırması, st�
 | 1 | [S41 · İlk gerçek bölüm](https://github.com/tahircivann/akis-studio/issues/55) | Aracı gerçek bir yayında denemek; sonraki işleri gerçek eksikler belirler |
 | 2 | [S47 · Klon sesle anlatım](https://github.com/tahircivann/akis-studio/issues/68) | Kayıt yapmadan bölüm; Türkçe kalitesi iyiyse en büyük zaman kazancı |
 | 3 | [S45 · Sese kilitlenen hareketler](https://github.com/tahircivann/akis-studio/issues/65) | Hareketler cümleye değil, söylendiği sözcüğe otursun |
-| 4 | [S46 · Tek kayıtla bütün bölüm](https://github.com/tahircivann/akis-studio/issues/66) | Bütün bölümü tek seferde okuyup sahnelere otomatik bölmek |
-| 5 | [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61) | Altyazı satırları anlam ortasından kırılmasın |
-| 6 | [S35 · Senaryo varyantları](https://github.com/tahircivann/akis-studio/issues/41) | Aynı diyagramda hata ve çözüm akışını yan yana göstermek |
-| 7–8 | [S24](https://github.com/tahircivann/akis-studio/issues/27), [S25](https://github.com/tahircivann/akis-studio/issues/28) · Konu paketleri | Sık konular için hazır parçalar |
-| 9–13 | [S27](https://github.com/tahircivann/akis-studio/issues/30)–[S31](https://github.com/tahircivann/akis-studio/issues/34) | 3B çizim, model, ışık, sahne başına model, görsel editör (P3) |
+| 4 | [S49 · Olaylara bağlı ses efektleri](https://github.com/tahircivann/akis-studio/issues/72) | En az emekle en çok dikkat: ekrandaki değişim kulağa da ulaşır |
+| 5 | [S48 · Otomatik soğuk açılış](https://github.com/tahircivann/akis-studio/issues/71) | İlk 3 saniyede bölümün en dramatik anı |
+| 6 | [S46 · Tek kayıtla bütün bölüm](https://github.com/tahircivann/akis-studio/issues/66) | Bütün bölümü tek seferde okuyup sahnelere otomatik bölmek |
+| 7 | [S52 · Hareket kalitesi ve derinlik](https://github.com/tahircivann/akis-studio/issues/75) | Yaylı geçişler, odak, parallax: daha az sunum, daha çok motion design |
+| 8 | [S50 · Simülasyondan canlı grafik](https://github.com/tahircivann/akis-studio/issues/73) | Gecikme ve hata oranı diyagramla aynı saatte; doğruluğu simülasyondan |
+| 9 | [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61) | Altyazı satırları anlam ortasından kırılmasın |
+| 10 | [S35 · Senaryo varyantları](https://github.com/tahircivann/akis-studio/issues/41) | Aynı diyagramda hata ve çözüm akışı |
+| 11 | [S51 · Yan yana iki dünya](https://github.com/tahircivann/akis-studio/issues/74) | Önce ve sonra aynı ekranda, ortak saatle |
+| 12–13 | [S24](https://github.com/tahircivann/akis-studio/issues/27), [S25](https://github.com/tahircivann/akis-studio/issues/28) · Konu paketleri | Sık konular için hazır parçalar |
+| 14–18 | [S27](https://github.com/tahircivann/akis-studio/issues/30)–[S31](https://github.com/tahircivann/akis-studio/issues/34) | 3B çizim, model, ışık, sahne başına model, görsel editör (P3). Ölçüm olumlu çıkmadan gerçek 3B'ye girilmez. |
 
 **Önerilen, onay bekliyor** (henüz görev olarak eklenmedi):
 
