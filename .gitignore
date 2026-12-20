@@ -19,3 +19,6 @@ test-output/
 .DS_Store
 public/models/
 public/ort-wasm*.wasm
+
+# npm run voice çıktısı (klon sesli kayıtlar)
+*-sesli/
