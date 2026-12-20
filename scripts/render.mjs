@@ -18,6 +18,7 @@
 //   --fit                Scenes without a recording get longer when their narration needs it;
 //                        recorded scenes take their recording's length
 //   --no-lock            Animations stay where they are instead of following the recording (S45)
+//   --no-hook            No cold open even if the project asks for one (S48)
 import { parseArgs } from 'node:util'
 import {
   createReadStream,
@@ -46,7 +47,8 @@ const usage = `Kullanım: npm run render -- <proje.yaml | proje.akis> [seçenekl
   --no-say             Konuşma metninden (notes / say) altyazı üretme
   --fit                Metni sahneden uzun olan kayıtsız sahneleri uzat; kayıtlı sahne
                        kaydın süresini alır
-  --no-lock            Hareketleri kayda kilitleme, yazıldıkları yerde bırak`
+  --no-lock            Hareketleri kayda kilitleme, yazıldıkları yerde bırak
+  --no-hook            Projede hook olsa da soğuk açılış koyma`
 
 let args
 try {
@@ -67,6 +69,7 @@ try {
       'no-say': { type: 'boolean', default: false },
       fit: { type: 'boolean', default: false },
       'no-lock': { type: 'boolean', default: false },
+      'no-hook': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   })
@@ -266,8 +269,21 @@ try {
           }
         scenes = job.scene.map((n) => scenes[n - 1])
       }
+      // S48: the cold open goes in front of the scenes being made.
+      const { withHook } = await import('/src/hook.ts')
+      const hooked = job.hook ? withHook(scenes, project.hook) : scenes
+      const opening = hooked[0]?.hook
+      report.hook = opening
+        ? {
+            scene: job.scene ? job.scene[opening.index] : opening.index + 1,
+            from: opening.from,
+            seconds: hooked[0].seconds,
+          }
+        : job.hook && project.hook
+          ? 'none'
+          : null
       report.scenes = scenes.length
-      report.seconds = duration(scenes)
+      report.seconds = duration(hooked)
       report.findings = audit(scenes).map(
         (f) => 'Sahne ' + (job.scene?.[f.index] ?? f.index + 1) + ' · ' + f.aspect + ' · ' + f.text,
       )
@@ -279,7 +295,7 @@ try {
         report.files.push(name)
       }
       const { encode } = await import('/src/media.ts')
-      const video = job.plain ? scenes.map((s) => ({ ...s, cues: undefined })) : scenes
+      const video = job.plain ? hooked.map((s) => ({ ...s, cues: undefined })) : hooked
       const ext = job.webm ? 'webm' : 'mp4'
       for (const portrait of job.formats) {
         const label = portrait ? '9:16' : '16:9'
@@ -293,9 +309,9 @@ try {
         )
         await put(job.base + '-' + (portrait ? '9x16' : '16x9') + '.' + ext, blob)
       }
-      if (scenes.some((s) => s.cues?.length)) {
-        await put(job.base + '.srt', subtitles(scenes, false))
-        await put(job.base + '.vtt', subtitles(scenes, true))
+      if (hooked.some((s) => s.cues?.length)) {
+        await put(job.base + '.srt', subtitles(hooked, false))
+        await put(job.base + '.vtt', subtitles(hooked, true))
       }
       if (job.sheet) {
         const { makeRenderer } = await import('/src/render.ts')
@@ -337,6 +353,7 @@ try {
       say: !o['no-say'],
       fit: o.fit,
       lock: !o['no-lock'],
+      hook: !o['no-hook'],
       height: Number(o.height),
       formats: o.format === 'both' ? [false, true] : [o.format === '9x16'],
     },
@@ -349,6 +366,17 @@ try {
     if (r.missing.length) console.log('Bulunamayan kayıtlar: ' + r.missing.join(', '))
     if (r.said) console.log('Konuşma metninden altyazı · ' + r.said + ' sahne')
     if (r.locked) console.log('Hareketler kayda kilitlendi · ' + r.locked + ' sahne')
+    if (r.hook === 'none') console.log('Soğuk açılış · çarpıcı bir an bulunamadı, konmadı')
+    else if (r.hook)
+      console.log(
+        'Soğuk açılış · Sahne ' +
+          r.hook.scene +
+          ', ' +
+          r.hook.from.toLocaleString('tr-TR') +
+          '. saniyeden ' +
+          r.hook.seconds.toLocaleString('tr-TR') +
+          ' sn',
+      )
     if (r.pace.length)
       console.log(
         'Metin sahneden uzun (altyazı hızlı akar; --fit ile süreyi uydur):\n  ' + r.pace.join('\n  '),

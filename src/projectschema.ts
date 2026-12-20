@@ -44,6 +44,8 @@ export const projectSchema = storySchema.extend({
   theme: z.enum(themeIds as [ThemeId, ...ThemeId[]]).optional(),
   // Event sound effects: true, or a level from 0 to 1.
   sfx: z.union([z.boolean(), z.number().min(0).max(1)]).optional(),
+  // Cold open: true, or the scene number to take it from.
+  hook: z.union([z.boolean(), z.number().int().min(1).max(40)]).optional(),
 })
 export type ProjectData = z.infer<typeof projectSchema>
 // Build a project from checked data; media(i, kind) returns the recording of scene i.
@@ -56,6 +58,7 @@ export function assemble(
   result.plan = p.plan
   result.theme = p.theme
   if (sfxLevel(p.sfx)) result.sfx = sfxLevel(p.sfx)
+  if (p.hook) result.hook = p.hook
   result.scenes.forEach((s, i) => {
     const { voice, trim, gain, part, marks, demo } = p.scenes[i]
     if (demo) {

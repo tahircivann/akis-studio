@@ -47,6 +47,7 @@ import {
   type Mark,
 } from './marks.ts'
 import { type Theme, theme } from './theme.ts'
+import { hookLine, hookFade } from './hook.ts'
 import { termBox, termRows, typingNow, type Tone as TermTone } from './terminal.ts'
 import {
   trafficEvents,
@@ -1572,7 +1573,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
   }
-  return (scene: Scene, index: number, time: number, thumb = false, demoFrame?: DemoFrame) => {
+  const draw = (scene: Scene, index: number, time: number, thumb = false, demoFrame?: DemoFrame) => {
     if (scene.demo) {
       const look = theme(scene.look)
       c.fillStyle = look.captionBg
@@ -1933,6 +1934,35 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       if (events?.frozen && !hasLegacy(marks!)) tag(c, '❚❚ Donduruldu', vertical, look, 3)
       badge(c, scene, time, w / 2, vertical ? 275 : 739, look, traffic)
       subtitle(c, scene, time, vertical, look)
+    }
+  }
+  // S48: the cold open shows its scene from the chosen moment, with its own captions, and asks
+  // the question that leads back to the beginning.
+  return (scene: Scene, index: number, time: number, thumb = false, demoFrame?: DemoFrame) => {
+    if (!scene.hook) return draw(scene, index, time, thumb, demoFrame)
+    draw(
+      { ...scene, cues: undefined, seconds: scene.hook.length },
+      index,
+      time + scene.hook.from,
+      thumb,
+      demoFrame,
+    )
+    if (thumb) return
+    const look = theme(scene.look)
+    subtitle(c, scene, time, vertical, look)
+    const left = scene.seconds - time
+    if (left < hookFade) {
+      const k = Math.min(1, (hookFade - left) / 0.25)
+      c.save()
+      c.globalAlpha = 0.72 * k
+      c.fillStyle = look.bg
+      c.fillRect(0, 0, w, h)
+      c.globalAlpha = k
+      c.font = '800 ' + (vertical ? 64 : 76) + 'px Manrope'
+      c.textAlign = 'center'
+      c.fillStyle = look.title
+      c.fillText(hookLine, w / 2, h / 2 + 24, w - 80)
+      c.restore()
     }
   }
 }

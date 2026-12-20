@@ -67,6 +67,9 @@ export type Scene = Story['scenes'][number] & {
   // Where each sentence of the narration starts in the recording; animations are timed to these
   // and move with them when the scene is recorded again (voice.ts lockToSpeech).
   said?: number[]
+  // The cold open (hook.ts): this scene seen from `from` seconds; `index` and `length` are the
+  // source scene's place and length. Made for output only, never stored.
+  hook?: { from: number; index: number; length: number }
   // Own diagram instead of the kind's preset (diagram.ts).
   diagram?: Diagram
 }
@@ -81,6 +84,8 @@ export type Project = {
   theme?: string
   // Event sound effects, 0 (off) to 1.
   sfx?: number
+  // Cold open: true finds the moment, a scene number looks only in that scene (hook.ts).
+  hook?: boolean | number
 }
 // Attach the style each scene is drawn with: its own override, else the project style.
 export const styled = (p: Pick<Project, 'theme' | 'sfx'>, ss: Scene[]) =>

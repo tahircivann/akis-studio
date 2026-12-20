@@ -338,6 +338,47 @@ try {
       ' dB next to the voice peak',
   )
 
+  // Cold open (S48): the strongest moment goes in front for 3 s; --no-hook and hook: false leave
+  // the video as it was.
+  const probe = (file) =>
+    Number(
+      spawnSync(
+        'ffprobe',
+        ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file],
+        {
+          encoding: 'utf8',
+        },
+      ).stdout,
+    )
+  writeFileSync(join(e, 'kanca.yaml'), fx('true').replace('sfx: true', 'sfx: true\nhook: true'))
+  r = run(join(e, 'kanca.yaml'), '--format', '16x9', '--height', '720')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /Soğuk açılış · Sahne [12], \d+(,\d)?\. saniyeden 3 sn/)
+  assert.match(r.out, /2 sahne · 11 sn/)
+  assert.ok(Math.abs(probe(join(e, 'kanca-16x9.mp4')) - 11) < 0.1)
+  const hooked = pcm(join(e, 'kanca-16x9.mp4'))
+  // The opening's effects are heard, then the episode as before, 3 s later.
+  assert.ok(peak(hooked, 0, 2.2) > 0.05)
+  const later = onset(hooked, 3 + 0.9, 3 + 1.2)
+  assert.ok(later !== null && Math.abs(later - 4) <= 1 / 30, 'first event of scene 1 at ' + later)
+  r = run(
+    join(e, 'kanca.yaml'),
+    '--format',
+    '16x9',
+    '--height',
+    '720',
+    '--no-hook',
+    '--out',
+    join(e, 'kancasiz'),
+  )
+  assert.equal(r.code, 0, r.out)
+  assert.doesNotMatch(r.out, /Soğuk açılış/)
+  assert.deepEqual(pcm(join(e, 'kancasiz', 'kanca-16x9.mp4')), outputs.acik)
+  writeFileSync(join(e, 'sakin.yaml'), yaml().replace('scenes:', 'hook: true\nscenes:'))
+  writeFileSync(join(e, 'ses-01.wav'), wav())
+  r = run(join(e, 'sakin.yaml'), '--check')
+  assert.match(r.out, /Soğuk açılış · çarpıcı bir an bulunamadı/)
+
   // Animations locked to the recording (S45). The draft planned the sentences at 0.3, 4 and
   // 8.7 s; the speaker starts them at 0.8, 5.6 and 11.5 s. The fail event of the second sentence
   // must sound with it, heard as the difference between renders with and without effects.

@@ -6,6 +6,7 @@ import { activeTicks } from './coverage.ts'
 import { alignText, speechSpans } from './script.ts'
 import { basisOf, lockToSpeech } from './voice.ts'
 import type { Mark } from './marks.ts'
+import { shownIndex } from './hook.ts'
 import { type SfxCue, type VoiceTrack, mixSfx, sfxCues, sfxGain, sfxLength, sfxSound } from './sfx.ts'
 const buffers = new Map<Blob, Promise<AudioBuffer>>()
 export function decode(blob: Blob) {
@@ -78,7 +79,8 @@ const track = (s: Scene, b: AudioBuffer | null): VoiceTrack | null =>
   b && {
     pcm: b.getChannelData(0),
     rate: b.sampleRate,
-    from: Math.round((s.trim || 0) * b.sampleRate),
+    // A cold open's trim starts at its moment; effects are timed in its source scene.
+    from: Math.round(((s.trim || 0) - (s.hook?.from ?? 0)) * b.sampleRate),
     gain: s.gain ?? 1,
   }
 // Each effect is its own short source in the preview, at the gain the export gives it.
@@ -202,7 +204,14 @@ export async function encode(
         if (voice) connect(ctx, s, voice, 0, offset)
         const fx = effects(s)
         if (fx.length) {
-          const pcm = mixSfx(new Float32Array(frames * 1600), offset, 48000, fx, s.fx!, track(s, voice))
+          const pcm = mixSfx(
+            new Float32Array(frames * 1600),
+            offset + (s.hook?.from ?? 0),
+            48000,
+            fx,
+            s.fx!,
+            track(s, voice),
+          )
           const buf = ctx.createBuffer(1, pcm.length, 48000)
           buf.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0)
           const src = ctx.createBufferSource()
@@ -235,7 +244,7 @@ export async function encode(
       if (s.demo && !frame) throw Error('Ekran demosu okunamadı.')
       render(
         s,
-        index,
+        shownIndex(scenes, index),
         offset,
         false,
         frame

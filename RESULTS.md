@@ -351,6 +351,16 @@ Bekleyenler: seslendirme, kanala yükleme ve bir hafta sonra YouTube Studio'dan 
 - Kare (100), stüdyo, e2e, taslak ve Voicebox testleri değişmeden geçti.
 - **Ölçülmedi:** gerçek bir konuşma kaydında cümle başlangıçlarının ne kadar isabetli bulunduğu. Hizalama yalnızca duraklara bakıyor; cümle arasında nefes almadan okunursa iki cümle tek parça görünebilir ve o aradaki olay tahmini yerinde kalır. Sözcük düzeyinde kilit (ör. "yirmi yedi" dendiği an) bu görevin dışında; önerilen Voicebox sözcük zamanlarıyla yapılabilir.
 
+## S48 · Otomatik soğuk açılış
+
+- An seçimi (`src/hook.ts`): her olayın çevresindeki 3 saniyelik pencereye puan veriliyor. Hata 5, zaman aşımı, başarısız adım ve sıfırdan farklı çıkış kodu 4, tehlike notu 3, uyarı notu ve yavaşlama 2, sayaç 1,5 × log10(değer), kalabalık trafikte 2 × log10(1 + hata) + log10(1 + hareket eden istek). En yüksek puanlı pencere seçiliyor. Penceredeki en güçlü olay açılışın 1,4. saniyesine getiriliyor; son 0,8 saniyede ekran kararıp "Nasıl buraya geldik?" yazıyor. Kararmanın altında başlayacak altyazılar atlanıyor.
+- Açılış ayrı bir sahne olarak kaydedilmiyor; dışa aktarmada kaynak sahnenin bir penceresi olarak öne ekleniyor. Görüntü, ses (kesim kaydırılarak), efektler ve altyazı aynı pencereden geliyor; sahne numaraları değişmiyor.
+- Örnek bölüm: 4. sahne ("Tekrar denemeler çarpılır"), 13,6. saniyeden 3 sn. Ekranda sayaç 27, veritabanı kırmızı ve "Üç katman, üçer deneme" tehlike notu sorudan önce görünüyor (16:9 ve 9:16 kareleri elle incelendi). İlk denemede hata anı kararmanın altında kalıyordu; pencere bunun üzerine en güçlü olaya göre kaydırıldı.
+- 6 yeni birim testi (toplam 151): örnek bölümde seçim ve süre, okunurluk denetiminin kaynak sahneyle aynı sonucu vermesi (16:9 ve 9:16), kapalıyken sahnelerin ve altyazının aynen kalması, sahne numarasıyla seçim, sakin projede açılış olmaması, puan sırası, ses kesimi, altyazı penceresi, numara ve YAML.
+- **Videoda** (`tests/render.mjs`): 8 sn'lik iki sahneli proje açılışla 11 sn; açılışta efektler duyuluyor; birinci sahnenin ilk olayı 3 sn sonra, bir kare içinde (4,0 sn) geliyor. `--no-hook` çıktısının sesi açılışsız projeyle örnek örnek aynı. Olaysız projede "çarpıcı bir an bulunamadı" yazıyor.
+- Stüdyo: Dışa aktar ekranında **Soğuk açılış** seçeneği, 390 piksel genişlikte taşmadan, sayfa hatası olmadan çalıştı. Kare (100), stüdyo, e2e, taslak ve Voicebox testleri değişmeden geçti.
+- **Ölçülmedi:** soğuk açılışın izleyici tutmaya etkisi. YouTube Studio'daki ilk 30 saniye tutma oranı, açılışlı ve açılışsız bölümlerle karşılaştırılmalı.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

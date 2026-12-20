@@ -378,6 +378,8 @@ export type Draft = {
   name: string
   // New drafts have event sound effects on (S49).
   sfx?: boolean
+  // And a cold open (S48).
+  hook?: boolean
   scenes: Record<string, unknown>[]
   cards: { q: string; a: string }[]
 }
@@ -555,7 +557,7 @@ export function draftFromOutline(o: Outline, looks: (SceneLook | undefined)[] = 
       cards.push({ q: cut(s.title, 60) + ' hangi adımlardan oluşur?', a: cut(s.steps.join(', '), 150) })
     if (cards.length >= 5) break
   }
-  return { name: cut(o.title, 60), sfx: true, scenes, cards }
+  return { name: cut(o.title, 60), sfx: true, hook: true, scenes, cards }
 }
 
 export function toDraftYaml(d: Draft, head = '') {
