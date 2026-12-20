@@ -74,7 +74,7 @@ import {
   checkProject,
   splitScene,
 } from './model'
-import { prepareVoice, playVoices, decode, narrationCues } from './media'
+import { prepareVoice, playVoices, decode, narrationCues, withRecording } from './media'
 import { Prompter } from './prompter'
 import { measuredWpm, defaultWpm } from './plan'
 import { suggestSeconds, scaleMarks } from './script'
@@ -223,6 +223,9 @@ export function Editor({
       if (s.cues && !('cues' in changes)) changes.cues = clipCues(s.cues, shift, length)
       if (s.marks && !('marks' in changes)) changes.marks = clipMarks(s.marks, shift, length)
       if (s.code) changes.code = clipCode(s.code, shift, length)
+      // Trimming the start of the recording moves every sentence start with it.
+      if (s.said && shift && !('said' in changes))
+        changes.said = s.said.map((t) => Math.max(0, Math.round((t - shift) * 100) / 100))
     }
     const scenes = ss.map((scene, i) => (i === index ? { ...scene, ...changes } : scene))
     change(
@@ -367,13 +370,16 @@ export function Editor({
     try {
       const voice = await prepareVoice(file)
       if (take && shortfall(take.session, (await decode(file)).duration)) return rescue(take)
-      const marks = take && recMarks.current.length ? recMarks.current : s.marks
-      const recorded = { ...s, ...voice }
+      // The narration becomes captions, timed to what was just said, and the animations
+      // move with the sentences they belong to (S45).
+      const taken = await withRecording(
+        s,
+        voice,
+        take && recMarks.current.length ? recMarks.current : undefined,
+      )
       const next = {
-        ...recorded,
-        // The narration becomes captions, timed to what was just said.
-        cues: await narrationCues(recorded).catch(() => []),
-        marks: marks?.filter((m) => m.t < voice.seconds),
+        ...taken,
+        marks: taken.marks?.filter((m) => m.t < voice.seconds),
         code: s.code ? clipCode(s.code, 0, voice.seconds) : undefined,
       }
       const scenes = ss.map((scene, i) => (i === index ? next : scene))
@@ -814,6 +820,7 @@ export function Editor({
                         patch({
                           seconds: to,
                           marks: scaleMarks(s.marks, s.seconds, to),
+                          said: s.said?.map((t) => tick(t * k)),
                           cues: s.cues?.map((c) => ({
                             ...c,
                             from: tick(c.from * k),

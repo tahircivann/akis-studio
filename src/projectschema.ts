@@ -26,6 +26,7 @@ export const projectSchema = storySchema.extend({
         diagram: diagramSchema.optional(),
         sim: z.boolean().optional(),
         theme: z.enum(themeIds as [ThemeId, ...ThemeId[]]).optional(),
+        said: z.array(z.number().min(0).max(600)).max(200).optional(),
       }),
     )
     .min(1)
@@ -68,6 +69,7 @@ export function assemble(
     s.diagram = p.scenes[i].diagram
     s.theme = p.scenes[i].theme
     s.sim = p.scenes[i].sim
+    s.said = p.scenes[i].said
     if (part) s.part = part
     const cues = p.scenes[i].cues
     if (cues?.some((c, i) => c.to > s.seconds || (i > 0 && c.from < cues[i - 1].to)))

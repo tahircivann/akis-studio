@@ -15,7 +15,9 @@
 //   --force              Render even with privacy findings
 //   --check              Only check, write nothing
 //   --no-say             No captions made from the narration (notes / say)
-//   --fit                Scenes without a recording get longer when their narration needs it
+//   --fit                Scenes without a recording get longer when their narration needs it;
+//                        recorded scenes take their recording's length
+//   --no-lock            Animations stay where they are instead of following the recording (S45)
 import { parseArgs } from 'node:util'
 import {
   createReadStream,
@@ -42,7 +44,9 @@ const usage = `Kullanım: npm run render -- <proje.yaml | proje.akis> [seçenekl
   --force              Gizlilik bulgusu olsa da üret
   --check              Yalnızca denetle, dosya yazma
   --no-say             Konuşma metninden (notes / say) altyazı üretme
-  --fit                Metni sahneden uzun olan kayıtsız sahneleri uzat`
+  --fit                Metni sahneden uzun olan kayıtsız sahneleri uzat; kayıtlı sahne
+                       kaydın süresini alır
+  --no-lock            Hareketleri kayda kilitleme, yazıldıkları yerde bırak`
 
 let args
 try {
@@ -62,6 +66,7 @@ try {
       check: { type: 'boolean', default: false },
       'no-say': { type: 'boolean', default: false },
       fit: { type: 'boolean', default: false },
+      'no-lock': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   })
@@ -216,7 +221,9 @@ try {
       }
       // Scenes without captions get them from their narration, timed to the recording if any.
       // With --fit a scene without a recording first takes the time its narration needs.
-      const { narrationCues } = await import('/src/media.ts')
+      const { narrationCues, narrationTiming, decode } = await import('/src/media.ts')
+      const { lockToSpeech } = await import('/src/voice.ts')
+      report.locked = 0
       const { suggestSeconds, scaleMarks } = await import('/src/script.ts')
       const { measuredWpm, defaultWpm } = await import('/src/plan.ts')
       const wpm = measuredWpm(project.scenes) ?? project.plan?.wpm ?? defaultWpm
@@ -231,6 +238,18 @@ try {
           s.seconds = need
         } else if (!s.voice && need > s.seconds + 1.5)
           report.pace.push('Sahne ' + (i + 1) + ' · metin ~' + need + ' sn, sahne ' + s.seconds + ' sn')
+        // S45: a recording named in the file, whose scene never stored its sentence starts:
+        // the animations were placed for the text, so they follow the sentences as spoken.
+        if (s.voice && job.lock && !s.said) {
+          const audio = await decode(s.voice)
+          const length = Math.min(600, Math.ceil(audio.duration - (s.trim || 0)))
+          const seconds = job.fit ? Math.max(s.seconds, length) : s.seconds
+          const now = await narrationTiming({ ...s, seconds })
+          const moved = lockToSpeech(s, now.starts, seconds)
+          if (moved.marks || moved.diagram || seconds !== s.seconds) report.locked++
+          Object.assign(s, moved, { seconds })
+          if (s.cues) s.cues = s.cues.filter((c) => c.from < seconds)
+        }
         if (job.say && !s.cues?.length) {
           s.cues = await narrationCues(s)
           if (s.cues.length) report.said++
@@ -317,6 +336,7 @@ try {
       check: o.check,
       say: !o['no-say'],
       fit: o.fit,
+      lock: !o['no-lock'],
       height: Number(o.height),
       formats: o.format === 'both' ? [false, true] : [o.format === '9x16'],
     },
@@ -328,6 +348,7 @@ try {
     console.log(r.scenes + ' sahne · ' + r.seconds.toLocaleString('tr-TR') + ' sn')
     if (r.missing.length) console.log('Bulunamayan kayıtlar: ' + r.missing.join(', '))
     if (r.said) console.log('Konuşma metninden altyazı · ' + r.said + ' sahne')
+    if (r.locked) console.log('Hareketler kayda kilitlendi · ' + r.locked + ' sahne')
     if (r.pace.length)
       console.log(
         'Metin sahneden uzun (altyazı hızlı akar; --fit ile süreyi uydur):\n  ' + r.pace.join('\n  '),

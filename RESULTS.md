@@ -339,6 +339,18 @@ Bekleyenler: seslendirme, kanala yükleme ve bir hafta sonra YouTube Studio'dan 
 - Kare testleri (100 kare), stüdyo, taslak, Voicebox, Shorts ve ses senkronu testleri değişmeden geçti.
 - **Ölçülmedi:** gerçek bir konuşmada efekt düzeylerinin kulağa nasıl geldiği ve izleyici tutmaya etkisi. Varsayılan düzey gerçek kayıtla dinlenip gerekirse ayarlanacak.
 
+## S45 · Sese kilitlenen hareketler
+
+- Altyazı hizalaması artık her cümlenin kayıttaki başlangıcını da veriyor (`alignText`). Yeni bir kayıt eklenince olaylar ve trafik başlangıçları, eski cümle zamanlarından yenilerine parça parça doğrusal bir eşlemeyle kayıyor (S47'deki eşlemenin aynısı).
+- Eski cümle zamanları sırasıyla: sahnenin sakladığı başlangıçlar (`said`), yoksa önceki kaydın hizalaması, kayıt hiç yoksa taslağın eşit okuma hızıyla yerleştirdiği zamanlar. Cümle sayısı tutmazsa olaylar yerinde kalıyor.
+- Kayıt sırasında tuşla eklenen işaretler gerçek zamanda olduğu için kaydırılmıyor. Sahne bölününce iki yarı da başlangıçları bırakıyor; baştan kırpma başlangıçları kırpılan kadar geri çekiyor. Voicebox ile seslendirme (S47) de başlangıçları saklıyor.
+- Komut satırı: kaydı olup `said` taşımayan sahnelerde kilit varsayılan; `--fit` kayıtlı sahneyi kaydın süresine uzatıyor; `--no-lock` kapatıyor.
+- 5 yeni birim testi (toplam 145): duraklardan cümle başlangıcı, cümle başındaki ve ortasındaki olayların kayması (en çok 0,3 sn), sıra ve sahne sınırları, trafik, yeniden kayıt ve aynı kayıt, cümle sayısı uyuşmazlığı, Voicebox, bölme, YAML.
+- **Videoda ölçüm** (`tests/render.mjs`): taslak cümleleri 0,3 / 4 / 8,7 sn'ye yerleştirmiş, sentetik konuşma 0,8 / 5,6 / 11,5 sn'de başlıyor. İkinci cümlenin hata olayı, efektli ve efektsiz iki çıktının farkıyla bulundu: kilitliyken 5,60 sn, `--no-lock` ile 4,00 sn. Sahne kaydın süresine (15 sn) uzadı.
+- Tarayıcıda stüdyo kayıt yolu (`withRecording`): olay 4,0 → 5,6 sn; kayıt sırasında basılan işaret 2,0 sn'de kaldı; aynı kayıt yeniden verilince olay 5,6 sn'de kaldı; başlangıçları saklanmamış eski kayıtta olay yerinden oynamadı.
+- Kare (100), stüdyo, e2e, taslak ve Voicebox testleri değişmeden geçti.
+- **Ölçülmedi:** gerçek bir konuşma kaydında cümle başlangıçlarının ne kadar isabetli bulunduğu. Hizalama yalnızca duraklara bakıyor; cümle arasında nefes almadan okunursa iki cümle tek parça görünebilir ve o aradaki olay tahmini yerinde kalır. Sözcük düzeyinde kilit (ör. "yirmi yedi" dendiği an) bu görevin dışında; önerilen Voicebox sözcük zamanlarıyla yapılabilir.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

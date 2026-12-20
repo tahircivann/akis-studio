@@ -13,7 +13,7 @@ Bu sayfa projenin tek bakışta özetidir: bir video bugün nasıl üretilir, ha
 | 1. Konu ve belge | Markdown runbook ya da not yaz. Ya da stüdyoda **Teknik sorudan sahne planı** ile başla. | 🟡 |
 | 2. Taslak | `npm run draft -- belge.md`. Sahneler, diyagram, terminal, adım listesi, notlar, durum değişimleri, sayaç ve trafik belgeden çıkar. Yerel Ollama varsa anlatım daha doğal olur. | ✅ |
 | 3. Kontrol | Stüdyoda **YAML** ile aç, sahneleri izle. Gizlilik ve okunurluk denetimi her adımda çalışır. | 🟡 |
-| 4a. Ses: kendi kaydın | Stüdyoda okuma ekranıyla cümle cümle kaydet. Altyazılar metinden üretilip sese hizalanır. | 🟡 |
+| 4a. Ses: kendi kaydın | Stüdyoda okuma ekranıyla cümle cümle kaydet. Altyazılar metinden üretilip sese hizalanır, hareketler cümlelerle birlikte kayar. | 🟡 |
 | 4b. Ses: klon sesin | `npm run voice -- bolum.yaml`. Voicebox ile her cümle okunur; altyazı, hareket ve süre sese göre ayarlanır. Türkçe kalitesi henüz denenmedi. | ✅ |
 | 5. Video | `npm run render -- bolum.yaml` ya da stüdyoda **Dışa aktar**. Aynı kaynaktan 16:9, 9:16, SRT ve VTT. Olaylar ses efektiyle duyulur (`sfx: true`). | ✅ |
 | 6. Yayın | YouTube'a yükleme, başlık, kapak, açıklama. | ❌ elle |
@@ -69,6 +69,7 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | Belgeden taslak, isteğe bağlı yerel model | S37 | ✅ |
 | Taslak metne göre animasyon seçiyor: durum, sayaç, trafik, zamanlama | S42 | ✅ |
 | Voicebox ile seslendirme ve cümle önbelleği | S47 | Kod bitti |
+| Kayıttan sonra hareketler cümlelerin sesteki yerine kayar | S45 | ✅ (gerçek konuşmada isabet ölçülmedi) |
 | Olaylara bağlı ses efektleri, konuşma altında kısma | S49 | ✅ (kulakla dinleme ve izleyiciye etkisi ölçülmedi) |
 
 ### Yayın
@@ -101,9 +102,10 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | [S43](RESULTS.md#s43--916-kod-ve-terminal-sahnelerinde-büyük-diyagram) | 9:16 büyük diyagram | Tamamlandı |
 | [S47](RESULTS.md#s47--voicebox-ile-kendi-klon-sesinle-anlatım-kod) | Voicebox ile klon ses | Kod bitti; Türkçe kalite denemesi sende |
 | [S49](RESULTS.md#s49--olaylara-bağlı-ses-efektleri) | Ses efektleri | Tamamlandı |
-| S24, S25, S27–S31, S35, S44–S46, S48, S50–S52 | Sıradaki işler | Açık |
+| [S45](RESULTS.md#s45--sese-kilitlenen-hareketler) | Sese kilitlenen hareketler | Tamamlandı |
+| S24, S25, S27–S31, S35, S44, S46, S48, S50–S52 | Sıradaki işler | Açık |
 
-Test durumu: `npm test` 140 birim testi geçiyor. Kare karşılaştırması, stüdyo, demo, Shorts, render, taslak ve ses için ayrı tarayıcı testleri var ([Kaynaktan geliştirme](README.md#kaynaktan-geliştirme)).
+Test durumu: `npm test` 145 birim testi geçiyor. Kare karşılaştırması, stüdyo, demo, Shorts, render, taslak ve ses için ayrı tarayıcı testleri var ([Kaynaktan geliştirme](README.md#kaynaktan-geliştirme)).
 
 ## Sırada ne var?
 
@@ -111,20 +113,19 @@ Test durumu: `npm test` 140 birim testi geçiyor. Kare karşılaştırması, st�
 |:---:|---|---|
 | 1 | [S41 · İlk gerçek bölüm](https://github.com/tahircivann/akis-studio/issues/55) | Aracı gerçek bir yayında denemek; sonraki işleri gerçek eksikler belirler |
 | 2 | [S47 · Klon sesle anlatım](https://github.com/tahircivann/akis-studio/issues/68) | Kayıt yapmadan bölüm; Türkçe kalitesi iyiyse en büyük zaman kazancı |
-| 3 | [S45 · Sese kilitlenen hareketler](https://github.com/tahircivann/akis-studio/issues/65) | Hareketler cümleye değil, söylendiği sözcüğe otursun |
-| 4 | [S48 · Otomatik soğuk açılış](https://github.com/tahircivann/akis-studio/issues/71) | İlk 3 saniyede bölümün en dramatik anı |
-| 5 | [S46 · Tek kayıtla bütün bölüm](https://github.com/tahircivann/akis-studio/issues/66) | Bütün bölümü tek seferde okuyup sahnelere otomatik bölmek |
-| 6 | [S52 · Hareket kalitesi ve derinlik](https://github.com/tahircivann/akis-studio/issues/75) | Yaylı geçişler, odak, parallax: daha az sunum, daha çok motion design |
-| 7 | [S50 · Simülasyondan canlı grafik](https://github.com/tahircivann/akis-studio/issues/73) | Gecikme ve hata oranı diyagramla aynı saatte; doğruluğu simülasyondan |
-| 8 | [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61) | Altyazı satırları anlam ortasından kırılmasın |
-| 9 | [S35 · Senaryo varyantları](https://github.com/tahircivann/akis-studio/issues/41) | Aynı diyagramda hata ve çözüm akışı |
-| 10 | [S51 · Yan yana iki dünya](https://github.com/tahircivann/akis-studio/issues/74) | Önce ve sonra aynı ekranda, ortak saatle |
-| 11–12 | [S24](https://github.com/tahircivann/akis-studio/issues/27), [S25](https://github.com/tahircivann/akis-studio/issues/28) · Konu paketleri | Sık konular için hazır parçalar |
-| 13–17 | [S27](https://github.com/tahircivann/akis-studio/issues/30)–[S31](https://github.com/tahircivann/akis-studio/issues/34) | 3B çizim, model, ışık, sahne başına model, görsel editör (P3). Ölçüm olumlu çıkmadan gerçek 3B'ye girilmez. |
+| 3 | [S48 · Otomatik soğuk açılış](https://github.com/tahircivann/akis-studio/issues/71) | İlk 3 saniyede bölümün en dramatik anı |
+| 4 | [S46 · Tek kayıtla bütün bölüm](https://github.com/tahircivann/akis-studio/issues/66) | Bütün bölümü tek seferde okuyup sahnelere otomatik bölmek |
+| 5 | [S52 · Hareket kalitesi ve derinlik](https://github.com/tahircivann/akis-studio/issues/75) | Yaylı geçişler, odak, parallax: daha az sunum, daha çok motion design |
+| 6 | [S50 · Simülasyondan canlı grafik](https://github.com/tahircivann/akis-studio/issues/73) | Gecikme ve hata oranı diyagramla aynı saatte; doğruluğu simülasyondan |
+| 7 | [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61) | Altyazı satırları anlam ortasından kırılmasın |
+| 8 | [S35 · Senaryo varyantları](https://github.com/tahircivann/akis-studio/issues/41) | Aynı diyagramda hata ve çözüm akışı |
+| 9 | [S51 · Yan yana iki dünya](https://github.com/tahircivann/akis-studio/issues/74) | Önce ve sonra aynı ekranda, ortak saatle |
+| 10–11 | [S24](https://github.com/tahircivann/akis-studio/issues/27), [S25](https://github.com/tahircivann/akis-studio/issues/28) · Konu paketleri | Sık konular için hazır parçalar |
+| 12–16 | [S27](https://github.com/tahircivann/akis-studio/issues/30)–[S31](https://github.com/tahircivann/akis-studio/issues/34) | 3B çizim, model, ışık, sahne başına model, görsel editör (P3). Ölçüm olumlu çıkmadan gerçek 3B'ye girilmez. |
 
 **Önerilen, onay bekliyor** (henüz görev olarak eklenmedi):
 
-- S45'i Voicebox'ın sözcük zamanlarıyla yapmak (`/v1/audio/transcriptions`, `timestamp_granularities[]=word`).
+- Hareketleri sözcüğe kilitlemek: Voicebox'ın sözcük zamanlarıyla (`/v1/audio/transcriptions`, `timestamp_granularities[]=word`).
 - Tek düğmeyle ses temizleme (DeepFilterNet), S19 ile birleşebilir.
 - Mermaid diyagramından taslak.
 - İkinci seslendirme motoru olarak dots.tts.
@@ -149,7 +150,7 @@ Kanal para kazanabileceği için yalnızca ticari kullanıma açık lisanslar se
 | Chatterbox Multilingual | Türkçe bilen TTS motoru (Voicebox içinde) | MIT; çıktıya duyulmayan filigran ekler | Önerilen motor | Kaynaktan |
 | dots.tts | 24 dil, Türkçe dahil, ses klonlama, GPU ister | Apache-2.0 | İkinci motor adayı | Kaynaktan |
 | VoxCPM2 | TTS | Apache-2.0 | Türkçe desteği doğrulanmadı | Kaynaktan |
-| Whisper (whisper.cpp, faster-whisper), WhisperX | Konuşma tanıma, sözcük zamanları | MIT, BSD | Aday (S45, S46) | Bilgiden |
+| Whisper (whisper.cpp, faster-whisper), WhisperX | Konuşma tanıma, sözcük zamanları | MIT, BSD | Aday (sözcük kilidi, S46) | Bilgiden |
 | DeepFilterNet, RNNoise | Gürültü temizleme | MIT/Apache-2.0, BSD | Aday (S19) | Bilgiden |
 | Ollama + Qwen3 | Yerel taslak modeli | MIT, Apache-2.0 | Kullanılıyor (S37) | Bilgiden |
 | XTTS-v2 | TTS | Coqui Public Model License, ticari değil | Kullanma | Kaynaktan |

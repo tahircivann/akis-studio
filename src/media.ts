@@ -3,7 +3,9 @@ import { videoInput } from './demo-media.ts'
 import { type Scene, at, duration } from './model.ts'
 import { makeRenderer } from './render.ts'
 import { activeTicks } from './coverage.ts'
-import { cuesFromText, speechSpans } from './script.ts'
+import { alignText, speechSpans } from './script.ts'
+import { basisOf, lockToSpeech } from './voice.ts'
+import type { Mark } from './marks.ts'
 import { type SfxCue, type VoiceTrack, mixSfx, sfxCues, sfxGain, sfxLength, sfxSound } from './sfx.ts'
 const buffers = new Map<Blob, Promise<AudioBuffer>>()
 export function decode(blob: Blob) {
@@ -18,13 +20,36 @@ export function decode(blob: Blob) {
 }
 // Captions from a scene's narration, timed to the speech in its recording when it has one.
 // Only the audio's loudness is used, on this device.
-export async function narrationCues(s: Scene) {
-  if (!s.notes.trim()) return []
-  if (!s.voice) return cuesFromText(s.notes, s.seconds)
+export const narrationCues = async (s: Scene) => (await narrationTiming(s)).cues
+// Captions and where each sentence starts (S45).
+export async function narrationTiming(s: Scene) {
+  if (!s.notes.trim()) return { cues: [], starts: [] }
+  if (!s.voice) return alignText(s.notes, s.seconds)
   const audio = await decode(s.voice)
   const from = Math.round((s.trim || 0) * audio.sampleRate)
   const pcm = audio.getChannelData(0).subarray(from, from + Math.round(s.seconds * audio.sampleRate))
-  return cuesFromText(s.notes, s.seconds, speechSpans(activeTicks(pcm, audio.sampleRate)))
+  return alignText(s.notes, s.seconds, speechSpans(activeTicks(pcm, audio.sampleRate)))
+}
+// S45: the scene with a new recording, its captions from the narration and its animations moved
+// with their sentences. Marks pressed live while recording are already in place and stay.
+export async function withRecording(
+  s: Scene,
+  voice: Partial<Scene> & { seconds: number },
+  live?: Mark[],
+) {
+  const recorded = { ...s, ...voice }
+  const now = await narrationTiming(recorded).catch(() => ({ cues: [], starts: [] }))
+  if (live)
+    return {
+      ...recorded,
+      cues: now.cues,
+      marks: live,
+      said: now.starts.length ? now.starts : undefined,
+    }
+  // Animations timed to an older recording that never stored its sentence starts: find them.
+  const basis =
+    s.said || !s.voice ? basisOf(s) : ((await narrationTiming(s).catch(() => null))?.starts ?? null)
+  return { ...recorded, cues: now.cues, ...lockToSpeech(s, now.starts, voice.seconds, basis) }
 }
 export async function prepareVoice(file: Blob) {
   if (file.size > 80e6) throw Error('Bir ses kaydı en fazla 80 MB olabilir.')

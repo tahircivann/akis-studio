@@ -111,9 +111,16 @@ const round = (n: number) => Math.round(n * 100) / 100
 // Text and scene length (and the speech in its recording, if any) → captions.
 // Sentences are placed first: their ends are matched to pauses in the recording, all at once,
 // so a long pause wins over a near guess. Pieces of a sentence then share its speech by length.
-export function cuesFromText(text: string, seconds: number, speech?: Span[]): Cue[] {
+export const cuesFromText = (text: string, seconds: number, speech?: Span[]): Cue[] =>
+  alignText(text, seconds, speech).cues
+// The same alignment, with where each sentence starts (S45: animations follow these).
+export function alignText(
+  text: string,
+  seconds: number,
+  speech?: Span[],
+): { cues: Cue[]; starts: number[] } {
   const list = captionPieces(text)
-  if (!list.length || seconds < 0.5) return []
+  if (!list.length || seconds < 0.5) return { cues: [], starts: [] }
   const spans =
     speech
       ?.filter((s) => s.from < seconds)
@@ -206,7 +213,10 @@ export function cuesFromText(text: string, seconds: number, speech?: Span[]): Cu
     if (cues[i].to - cues[i].from < 0.6)
       cues[i].to = round(Math.min(next?.from ?? seconds, cues[i].from + 0.6))
   }
-  return cues.filter((c) => c.to > c.from)
+  return {
+    cues: cues.filter((c) => c.to > c.from),
+    starts: ends.slice(0, count).map((t) => round(Math.max(0, t))),
+  }
 }
 // The end of the last speech before time t.
 const lastSpeech = (spans: Span[], t: number) =>

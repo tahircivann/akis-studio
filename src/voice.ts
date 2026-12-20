@@ -59,33 +59,61 @@ export function warp(from: number[], to: number[], oldSeconds: number, newSecond
 
 const tenth = (n: number) => Math.round(n * 10) / 10
 
+// Animations and traffic moved from one set of sentence starts to another.
+function retime(scene: Scene, from: number[], to: number[], seconds: number) {
+  const map = warp(from, to, scene.seconds, seconds)
+  const marks: Mark[] | undefined = scene.marks?.map((m) => ({
+    ...m,
+    t: Math.min(seconds - 0.1, Math.max(0, tenth(map(m.t)))),
+  }))
+  const diagram = scene.diagram?.traffic?.length
+    ? {
+        ...scene.diagram,
+        traffic: scene.diagram.traffic.map((f) => ({
+          ...f,
+          start: Math.min(seconds - 0.1, Math.max(0, tenth(map(f.start)))),
+        })),
+      }
+    : scene.diagram
+  return { ...(marks ? { marks } : {}), ...(diagram ? { diagram } : {}) }
+}
+
+// Where the scene's animations were placed, sentence by sentence: the speech they were last
+// locked to, else the even reading pace the draft used. Null when the text no longer matches.
+export function basisOf(scene: Pick<Scene, 'notes' | 'seconds' | 'said'>): number[] | null {
+  const count = sentences(scene.notes).length
+  if (!count) return null
+  if (scene.said) return scene.said.length === count ? scene.said : null
+  return planned(scene.notes, scene.seconds)
+}
+
+// S45: a new recording → every animation moves with the sentence it belongs to. `starts` are the
+// sentences' starts in the new recording (script.ts alignText), `seconds` the new length.
+// The scene remembers the starts, so recording again moves the animations from there.
+export function lockToSpeech(
+  scene: Scene,
+  starts: number[],
+  seconds: number,
+  basis = basisOf(scene),
+): Partial<Scene> {
+  if (!starts.length) return { said: undefined }
+  if (!basis || basis.length !== starts.length) return { said: starts }
+  return { ...retime(scene, basis, starts, seconds), said: starts }
+}
+
 // The scene as the synthetic sound makes it: its length, its captions from the exact sentence
 // spans, and its animations and traffic moved with their sentences.
 export function voiced(scene: Scene, lengths: number[], voice?: Blob): Partial<Scene> {
   const text = scene.notes
   const { spans, seconds } = timeline(lengths)
-  const map = warp(
-    planned(text, scene.seconds),
-    spans.map((s) => s.from),
-    scene.seconds,
-    seconds,
-  )
-  const marks: Mark[] | undefined = scene.marks?.map((m) => ({
-    ...m,
-    t: Math.min(seconds - 0.1, Math.max(0, tenth(map(m.t)))),
-  }))
+  const starts = spans.map((s) => s.from)
+  const basis = basisOf(scene)
   const cues: Cue[] = cuesFromText(text, seconds, spans)
-  const diagram = scene.diagram?.traffic?.length
-    ? {
-        ...scene.diagram,
-        traffic: scene.diagram.traffic.map((f) => ({ ...f, start: tenth(map(f.start)) })),
-      }
-    : scene.diagram
   return {
     seconds,
     cues,
-    ...(marks ? { marks } : {}),
-    ...(diagram ? { diagram } : {}),
+    ...(basis && basis.length === starts.length ? retime(scene, basis, starts, seconds) : {}),
+    said: starts,
     ...(voice ? { voice, trim: 0, gain: 1 } : {}),
   }
 }
