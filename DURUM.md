@@ -72,6 +72,7 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | Kayıttan sonra hareketler cümlelerin sesteki yerine kayar | S45 | ✅ (gerçek konuşmada isabet ölçülmedi) |
 | En çarpıcı anla açılış, "Nasıl buraya geldik?" | S48 | ✅ (izleyiciye etkisi ölçülmedi) |
 | Olaylara bağlı ses efektleri, konuşma altında kısma | S49 | ✅ (kulakla dinleme ve izleyiciye etkisi ölçülmedi) |
+| Yazılar okunacak kadar ekranda kalıyor mu, denetim | S53 | ✅ (eşikler kanalda denenmedi) |
 
 ### Yayın
 
@@ -105,9 +106,10 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | [S49](RESULTS.md#s49--olaylara-bağlı-ses-efektleri) | Ses efektleri | Tamamlandı |
 | [S45](RESULTS.md#s45--sese-kilitlenen-hareketler) | Sese kilitlenen hareketler | Tamamlandı |
 | [S48](RESULTS.md#s48--otomatik-soğuk-açılış) | Soğuk açılış | Tamamlandı |
-| S24, S25, S27–S31, S35, S44, S46, S50–S52 | Sıradaki işler | Açık |
+| [S53](RESULTS.md#s53--okuma-süresi-denetimi) | Okuma süresi denetimi | Tamamlandı |
+| S24, S25, S27–S31, S35, S44, S46, S50–S52, S54–S57 | Sıradaki işler | Açık |
 
-Test durumu: `npm test` 151 birim testi geçiyor. Kare karşılaştırması, stüdyo, demo, Shorts, render, taslak ve ses için ayrı tarayıcı testleri var ([Kaynaktan geliştirme](README.md#kaynaktan-geliştirme)).
+Test durumu: `npm test` 157 birim testi geçiyor. Kare karşılaştırması, stüdyo, demo, Shorts, render, taslak ve ses için ayrı tarayıcı testleri var ([Kaynaktan geliştirme](README.md#kaynaktan-geliştirme)).
 
 ## Sırada ne var?
 
@@ -115,18 +117,21 @@ Test durumu: `npm test` 151 birim testi geçiyor. Kare karşılaştırması, st�
 |:---:|---|---|
 | 1 | [S41 · İlk gerçek bölüm](https://github.com/tahircivann/akis-studio/issues/55) | Aracı gerçek bir yayında denemek; sonraki işleri gerçek eksikler belirler |
 | 2 | [S47 · Klon sesle anlatım](https://github.com/tahircivann/akis-studio/issues/68) | Kayıt yapmadan bölüm; Türkçe kalitesi iyiyse en büyük zaman kazancı |
-| 3 | [S46 · Tek kayıtla bütün bölüm](https://github.com/tahircivann/akis-studio/issues/66) | Bütün bölümü tek seferde okuyup sahnelere otomatik bölmek |
-| 4 | [S52 · Hareket kalitesi ve derinlik](https://github.com/tahircivann/akis-studio/issues/75) | Yaylı geçişler, odak, parallax: daha az sunum, daha çok motion design |
-| 5 | [S50 · Simülasyondan canlı grafik](https://github.com/tahircivann/akis-studio/issues/73) | Gecikme ve hata oranı diyagramla aynı saatte; doğruluğu simülasyondan |
-| 6 | [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61) | Altyazı satırları anlam ortasından kırılmasın |
-| 7 | [S35 · Senaryo varyantları](https://github.com/tahircivann/akis-studio/issues/41) | Aynı diyagramda hata ve çözüm akışı |
-| 8 | [S51 · Yan yana iki dünya](https://github.com/tahircivann/akis-studio/issues/74) | Önce ve sonra aynı ekranda, ortak saatle |
-| 9–10 | [S24](https://github.com/tahircivann/akis-studio/issues/27), [S25](https://github.com/tahircivann/akis-studio/issues/28) · Konu paketleri | Sık konular için hazır parçalar |
-| 11–15 | [S27](https://github.com/tahircivann/akis-studio/issues/30)–[S31](https://github.com/tahircivann/akis-studio/issues/34) | 3B çizim, model, ışık, sahne başına model, görsel editör (P3). Ölçüm olumlu çıkmadan gerçek 3B'ye girilmez. |
+| 3 | [S54 · Sabit ses seviyesi](https://github.com/tahircivann/akis-studio/issues/81) | Her bölüm YouTube'un -14 LUFS düzeyinde; bölümler arasında ses farkı kalmaz |
+| 4 | [S46 · Tek kayıtla bütün bölüm](https://github.com/tahircivann/akis-studio/issues/66) | Bütün bölümü tek seferde okuyup sahnelere otomatik bölmek |
+| 5 | [S52 · Hareket kalitesi ve derinlik](https://github.com/tahircivann/akis-studio/issues/75) | Yaylı geçişler, odak, parallax: daha az sunum, daha çok motion design |
+| 6 | [S55 · Nasıl çalışır görünümleri](https://github.com/tahircivann/akis-studio/issues/82) | Renk kodlu mekanizma, izometrik, plan çizimi: renk yapıyı anlatır |
+| 7 | [S50 · Simülasyondan canlı grafik](https://github.com/tahircivann/akis-studio/issues/73) | Gecikme ve hata oranı diyagramla aynı saatte; doğruluğu simülasyondan |
+| 8 | [S56 · Sözcüğe kilitli hareketler](https://github.com/tahircivann/akis-studio/issues/83) | "Zaman aşımı" denildiği anda kırmızı yanar |
+| 9 | [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61) | Altyazı satırları anlam ortasından kırılmasın |
+| 10 | [S35 · Senaryo varyantları](https://github.com/tahircivann/akis-studio/issues/41) | Aynı diyagramda hata ve çözüm akışı |
+| 11 | [S51 · Yan yana iki dünya](https://github.com/tahircivann/akis-studio/issues/74) | Önce ve sonra aynı ekranda, ortak saatle |
+| 12–13 | [S24](https://github.com/tahircivann/akis-studio/issues/27), [S25](https://github.com/tahircivann/akis-studio/issues/28) · Konu paketleri | Sık konular için hazır parçalar |
+| 14 | [S57 · Paralel render](https://github.com/tahircivann/akis-studio/issues/84) | Uzun bölümlerde bekleme kısalır |
+| 15–19 | [S27](https://github.com/tahircivann/akis-studio/issues/30)–[S31](https://github.com/tahircivann/akis-studio/issues/34) | 3B çizim, model, ışık, sahne başına model, görsel editör (P3). Ölçüm olumlu çıkmadan gerçek 3B'ye girilmez. |
 
 **Önerilen, onay bekliyor** (henüz görev olarak eklenmedi):
 
-- Hareketleri sözcüğe kilitlemek: Voicebox'ın sözcük zamanlarıyla (`/v1/audio/transcriptions`, `timestamp_granularities[]=word`).
 - Tek düğmeyle ses temizleme (DeepFilterNet), S19 ile birleşebilir.
 - Mermaid diyagramından taslak.
 - İkinci seslendirme motoru olarak dots.tts.
@@ -151,9 +156,10 @@ Kanal para kazanabileceği için yalnızca ticari kullanıma açık lisanslar se
 | Chatterbox Multilingual | Türkçe bilen TTS motoru (Voicebox içinde) | MIT; çıktıya duyulmayan filigran ekler | Önerilen motor | Kaynaktan |
 | dots.tts | 24 dil, Türkçe dahil, ses klonlama, GPU ister | Apache-2.0 | İkinci motor adayı | Kaynaktan |
 | VoxCPM2 | TTS | Apache-2.0 | Türkçe desteği doğrulanmadı | Kaynaktan |
-| Whisper (whisper.cpp, faster-whisper), WhisperX | Konuşma tanıma, sözcük zamanları | MIT, BSD | Aday (sözcük kilidi, S46) | Bilgiden |
+| Whisper (whisper.cpp, faster-whisper), WhisperX | Konuşma tanıma, sözcük zamanları | MIT, BSD | Aday (sözcük kilidi S56, S46) | Bilgiden |
 | DeepFilterNet, RNNoise | Gürültü temizleme | MIT/Apache-2.0, BSD | Aday (S19) | Bilgiden |
 | Ollama + Qwen3 | Yerel taslak modeli | MIT, Apache-2.0 | Kullanılıyor (S37) | Bilgiden |
+| [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar) | Claude Code için kodla yazılmış film stilleri | Kod MIT; stil belgeleri ve promptlar CC BY-NC (ürüne konamaz) | Fikir kaynağı (S53–S57); metni kopyalanmaz | Kaynaktan |
 | XTTS-v2 | TTS | Coqui Public Model License, ticari değil | Kullanma | Kaynaktan |
 | F5-TTS | TTS | Ağırlıklar CC-BY-NC | Kullanma | Kaynaktan |
 | OmniVoice | TTS (Voicebox motoru) | CC-BY-NC | Kullanma | Kaynaktan |

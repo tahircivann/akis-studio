@@ -5,7 +5,7 @@
 import { Document, isMap, isSeq } from 'yaml'
 import { type Item } from './diagram.ts'
 import { textLimits, type NoteTone } from './marks.ts'
-import { noteChars } from './readability.ts'
+import { noteChars, readNeed } from './readability.ts'
 import { defaultWpm, speakSeconds, target, words } from './plan.ts'
 import { counting, statesOf, trafficOf, when, type Before } from './animate.ts'
 
@@ -498,17 +498,25 @@ export function sectionScene(s: Section, look: SceneLook = {}, before?: Part[], 
   const broken = states.filter((e) => e.is === 'fail').pop()?.state
   const crowd = shell.length ? null : trafficOf(said, parts, chain, notes, seconds, prior, broken)
   for (const e of states) events.push(e)
+  const shown: { node: string; t: number; need: number }[] = []
   s.warnings.slice(0, 2).forEach((w, i) => {
-    // A warning stays on screen for the last part of the scene, next to the part it is about.
+    // A warning stays on screen for the last part of the scene, next to the part it is about,
+    // and comes early enough to be read before the scene ends (S53).
     const about =
       parts.find((p) => find(roles.find((r) => r[1] === p.item)?.[0] ?? /$^/, w.text) >= 0) ??
       parts[parts.length - 1]
-    events.push({
-      t: round(Math.max(1.5, seconds * (0.55 + 0.15 * i))),
-      note: about.id,
-      text: cut(w.text, noteChars),
-      tone: w.tone,
-    })
+    const text = cut(w.text, noteChars)
+    const need = readNeed(text)
+    const before = shown.find((n) => n.node === about.id)
+    const t = Math.max(
+      1.5,
+      before ? before.t + before.need : 0,
+      Math.min(seconds * (0.55 + 0.15 * i), seconds - need),
+    )
+    // A second warning on the same part would cut the first one short: leave it out.
+    if (before && t + need > seconds) return
+    shown.push({ node: about.id, t, need })
+    events.push({ t: round(t), note: about.id, text, tone: w.tone })
   })
   events.push({ t: round(seconds - 0.4), focus: null })
   events.sort((a, b) => (a.t as number) - (b.t as number))

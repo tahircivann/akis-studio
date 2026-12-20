@@ -2,12 +2,85 @@ import { type Scene } from './model.ts'
 import { captionRows, lines, sceneMarks } from './render.ts'
 import { theme, lowContrast } from './theme.ts'
 import { diagramFor, labelOverlaps, groupIssues, labelBoxes, listIssues, listBoxes } from './diagram.ts'
-import { eventIssues, sceneHasTerminal } from './marks.ts'
+import { eventIssues, noteKey, sceneHasTerminal, sortMarks, typing } from './marks.ts'
 import { termRowsFit, wrappedRows } from './terminal.ts'
 
 // A note holds two rows; Inter averages about half an em per character. The phone is narrower.
 export const noteChars = Math.floor(520 / (28 * 0.52)) * 2 - 2
-export type Finding = { index: number; aspect: '16:9' | '9:16' | 'Stil'; text: string }
+export type Finding = { index: number; aspect: '16:9' | '9:16' | 'Stil' | 'Süre'; text: string }
+
+// Reading time. Text that appears on its own needs 15 letters a second plus 1.5 s to find it.
+// Captions follow the voice, so they only must not run faster than 17 letters a second.
+export const readRate = 15
+export const readLead = 1.5
+export const captionRate = 17
+export const readNeed = (text: string) => text.length / readRate + readLead
+const sec = (n: number) => n.toFixed(1).replace('.', ',') + ' sn'
+const quote = (text: string) => '"' + (text.length > 28 ? text.slice(0, 28) + '…' : text) + '"'
+export function readingIssues(s: Scene): string[] {
+  const out: string[] = []
+  // The opening teaser is a deliberate glimpse, its scene is checked in full later.
+  if (s.hook) return out
+  const end = s.seconds
+  const title = s.title.trim()
+  if (title && readNeed(title) > end + 0.05)
+    out.push('Başlık ' + sec(end) + ' görünüyor, okumak ' + sec(readNeed(title)) + ' ister')
+  const marks = sortMarks(s.marks ?? [])
+  marks.forEach((m, i) => {
+    if (m.t >= end) return
+    if (m.type === 'note' && m.text?.trim()) {
+      // A note stays until another note on the same place replaces or clears it.
+      const key = noteKey(m)
+      const next = marks.slice(i + 1).find((x) => x.type === 'note' && noteKey(x) === key)
+      const shown = Math.min(end, next?.t ?? end) - m.t
+      const need = readNeed(m.text.trim())
+      if (shown + 0.05 < need)
+        out.push(
+          'Not ' +
+            sec(m.t) +
+            "'de " +
+            sec(shown) +
+            ' kalıyor, okumak ' +
+            sec(need) +
+            ' ister · ' +
+            quote(m.text.trim()),
+        )
+    }
+    if (m.type === 'term' && m.line === 'ask' && m.reply?.trim()) {
+      // The answer is typed after a short pause and stays to the end of the scene.
+      const shown = end - m.t
+      const need = readNeed(m.reply.trim()) + typing.think
+      if (shown + 0.05 < need)
+        out.push(
+          'Terminal yanıtı ' +
+            sec(m.t) +
+            "'de " +
+            sec(shown) +
+            ' kalıyor, okumak ' +
+            sec(need) +
+            ' ister · ' +
+            quote(m.reply.trim()),
+        )
+    }
+  })
+  for (const c of s.cues ?? []) {
+    if (c.from >= end) continue
+    const shown = Math.min(c.to, end) - c.from
+    const rate = c.text.length / shown
+    if (rate > captionRate + 0.05)
+      out.push(
+        'Altyazı ' +
+          sec(c.from) +
+          "'de saniyede " +
+          Math.round(rate) +
+          ' harf (en çok ' +
+          captionRate +
+          ') · ' +
+          quote(c.text),
+      )
+  }
+  return out
+}
 // Checks that do not need a canvas, so they run on every edit and in tests.
 export function audit(scenes: Scene[]): Finding[] {
   const out: Finding[] = []
@@ -108,6 +181,7 @@ export function audit(scenes: Scene[]): Finding[] {
                 .join(', '),
           })
       }
+    for (const text of readingIssues(s)) out.push({ index, aspect: 'Süre', text })
     // Events that point at a missing node or edge would silently show nothing.
     for (const text of eventIssues(s.marks, d)) out.push({ index, aspect: 'Stil', text })
     for (const vertical of [false, true])
