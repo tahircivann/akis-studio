@@ -62,6 +62,8 @@ export type Scene = Story['scenes'][number] & {
   // Channel style override for this scene. The resolved style is passed to the renderer as look.
   theme?: string
   look?: string
+  // Sound effect level 0–1 from the project, passed with the scene like look (sfx.ts).
+  fx?: number
   // Own diagram instead of the kind's preset (diagram.ts).
   diagram?: Diagram
 }
@@ -74,10 +76,12 @@ export type Project = {
   updated: number
   plan?: import('./plan.ts').Plan
   theme?: string
+  // Event sound effects, 0 (off) to 1.
+  sfx?: number
 }
 // Attach the style each scene is drawn with: its own override, else the project style.
-export const styled = (p: Pick<Project, 'theme'>, ss: Scene[]) =>
-  ss.map((s) => ({ ...s, look: s.theme ?? p.theme }))
+export const styled = (p: Pick<Project, 'theme' | 'sfx'>, ss: Scene[]) =>
+  ss.map((s) => ({ ...s, look: s.theme ?? p.theme, fx: p.sfx }))
 export const uid = () => crypto.randomUUID()
 export function makeProject(name: string, story: Story): Project {
   return {

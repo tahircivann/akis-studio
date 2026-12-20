@@ -4,7 +4,7 @@ import { Meter, MicrophoneDialog, microphone } from './microphone'
 import { Space } from './recovery'
 import { Wave } from './wave'
 import { EditHistory } from './history'
-import { clipCues, tick, precise } from './model'
+import { clipCues, tick, precise, styled } from './model'
 import { CaptionPanel } from './captions'
 import { PlanPanel } from './planner'
 import { MarkPanel } from './markpanel'
@@ -117,10 +117,7 @@ export function Editor({
 }: Props) {
   const ss = p.scenes,
     total = duration(ss)
-  const displayScenes = useMemo(
-    () => ss.map((scene) => ({ ...scene, look: scene.theme ?? p.theme })),
-    [ss, p.theme],
-  )
+  const displayScenes = useMemo(() => styled(p, ss), [ss, p.theme, p.sfx])
   const sceneKey = 'akis-scene-' + p.id
   const [simple, setSimple] = useState(() => !!localStorage.getItem('akis-quick-' + p.id))
   const [pos, seek] = useState(() => {
@@ -279,7 +276,7 @@ export function Editor({
       const end = single ? start + s.seconds : until
       const epoch = silent
         ? ctx.currentTime
-        : await playVoices(ctx, single ? [s] : ss, single ? 0 : from)
+        : await playVoices(ctx, single ? [displayScenes[index]] : displayScenes, single ? 0 : from)
       const tick = () => {
         if (context.current !== ctx) return
         const t = from + ctx.currentTime - epoch

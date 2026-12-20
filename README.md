@@ -46,6 +46,16 @@ Hazır pakette derlenmiş `dist` dizini bulunur. Bu yüzden ilk çalıştırma i
 4. Oynatıcının **16:9** düğmesi **9:16** önizlemesine geçer. **Dışa aktar → Shorts** altında sahneleri seç. Dikey çıktı 1080 × 1920 veya 720 × 1280 olur. Azami süre 180 saniye. Başlık, diyagram ve altyazı için ayrı alanlar ayrılır.
 5. **Yeni proje → Hazır konu seç → Dayanıklı API tasarımı** ile istek kotası, yeniden deneme ve devre kesici animasyonlarını hem normal akışta hem hata durumunda incele.
 
+### Ses efektleri
+
+Ekranda olan şey kulağa da gelir. Veri akışı kısa bir hışırtı, hata boğuk bir vuruş, düzelme iki notalı bir ton, sayaç ve tamamlanan adım tık, not küçük bir "pop", kamera geçişi yumuşak bir hışırtıdır. Terminal komutları yazılırken tuş sesi duyulur, çıkış kodu sonucu söyler. Kalabalık trafikte başarısız istekler seyrek ve yumuşak bir tıkla duyulur (en çok 0,15 sn'de bir).
+
+- **Stil → Ses efektleri** ile aç, **Düzey** ile ayarla. YAML'da en üstte `sfx: true` ya da `sfx: 0.5`. Belgeden üretilen taslaklarda açık gelir; eski projelerde kapalıdır.
+- Önizleme, stüdyonun dışa aktarması ve `npm run render` aynı sesi verir.
+- Sesler dosyadan değil, koddan üretilir: lisans sorunu yok, aynı proje her seferinde aynı sesi verir.
+- Anlatım sürerken her efektin tepesi, o andaki konuşmanın tepesinin en az 12 dB altında tutulur. Sessiz anlarda efekt kendi düzeyinde çalar.
+- Kaydı olmayan sahneler de efektleri taşır; böylece sessiz taslak bile canlı duyulur.
+
 ## Bir teknik soruyu videoya dönüştür
 
 1. **Yeni proje → Teknik sorudan sahne planı** ile sorunu ve kime anlatacağını yaz. **Pilot ders** seçeneğinde çift sipariş, eşzamanlı yeniden deneme ve eski önbellek verisi örnekleri bulunur.
