@@ -47,6 +47,7 @@ import {
   type Mark,
 } from './marks.ts'
 import { type Theme, theme } from './theme.ts'
+import { isoDevice, board, ground, dot } from './iso.ts'
 import { hookLine, hookFade } from './hook.ts'
 import { termBox, termRows, typingNow, type Tone as TermTone } from './terminal.ts'
 import {
@@ -132,7 +133,20 @@ function device(
   thumb: boolean,
   ink = '#edf3ff',
   halo = '#080d1a',
+  flat = false,
 ) {
+  if (flat) {
+    c.save()
+    c.translate(cx, cy)
+    c.scale(scale, scale)
+    isoDevice(c, type, col, ink)
+    c.restore()
+    if (thumb) return
+    c.font = '600 33px Inter'
+    c.textAlign = 'center'
+    haloText(c, label, cx, cy + 134 * scale + 34, ink, halo)
+    return
+  }
   c.save()
   c.translate(cx, cy)
   c.scale(scale, scale)
@@ -612,9 +626,26 @@ function path(a: Node, b: Node) {
   return new CatmullRomCurve3(points)
 }
 const aDistance = (a: Node, b: Node) => Math.hypot(a[2] - b[2], a[3] - b[3])
-function link(c: C, a: Node, b: Node, t: number, still = false) {
+function link(c: C, a: Node, b: Node, t: number, still = false, ink = '') {
   const curve = path(a, b)
   const points = curve.getPoints(32).map((v) => [v.x, v.y] as P)
+  // The light look (S55): a dashed ink route, and a solid dot travelling it.
+  if (ink && still) {
+    c.save()
+    c.setLineDash([11, 9])
+    line(c, points, ink + 'a6', 3.5)
+    c.restore()
+    return
+  }
+  if (ink) {
+    const cycle = (t + 1.1) % 4.4
+    const returning = cycle >= 2.2
+    const span = 0.5 - ((a[4] + b[4]) * 65) / aDistance(a, b)
+    const u = 0.5 + Math.max(0.15, span) * Math.sin(Math.PI * (cycle / 2.2 - 0.5))
+    const v = curve.getPointAt(u)
+    c.drawImage(dot(returning ? b[1] : a[1], ink), v.x - 16, v.y - 16, 32, 32)
+    return
+  }
   if (still) {
     const g = gradient(c, a[2], a[3], b[2], b[3], a[1], b[1])
     c.save()
@@ -650,6 +681,7 @@ function link(c: C, a: Node, b: Node, t: number, still = false) {
   }
 }
 function background(c: C, t: Theme) {
+  if (t.flat) return ground(c, t.bg, t.dots, 1600, 900)
   c.fillStyle = t.bg
   c.fillRect(0, 0, 1600, 900)
   glow(c, 800, 395, 870, t.glowA, 0.45)
@@ -723,6 +755,11 @@ function subtitle(c: C, scene: Scene, time: number, portrait: boolean, t: Theme)
   c.beginPath()
   c.roundRect(x - w / 2, y, w, h * rows.length + 12, 14)
   c.fill()
+  if (t.flat) {
+    c.strokeStyle = t.label
+    c.lineWidth = 2.5
+    c.stroke()
+  }
   c.font = '600 ' + Math.floor(h * 0.8) + 'px Inter'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
@@ -822,7 +859,8 @@ function sendLayer(
     if (!forward && !d.edges.some((e) => e.from === s.to && e.to === s.from)) continue
     const [x, y] = along(track(a, b, !forward), s.u)
     const r = vertical ? 22 : 19
-    c.drawImage(sprite(t.info), x - r * 1.4, y - r * 1.4, r * 2.8, r * 2.8)
+    if (t.flat) c.drawImage(dot(t.info, t.label), x - r, y - r, r * 2, r * 2)
+    else c.drawImage(sprite(t.info), x - r * 1.4, y - r * 1.4, r * 2.8, r * 2.8)
     if (s.text) {
       c.save()
       c.font = '700 ' + (vertical ? 26 : 22) + 'px Inter'
@@ -1684,6 +1722,21 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         dia.translate(box[0], box[1])
         dia.scale(box[2], box[2])
       }
+      // The light look puts the whole system on one board (S55).
+      if (look.flat && nodes.length > 1 && !box) {
+        // In 9:16 the labels sit beside the parts, so the board takes the full width.
+        const x0 = vertical ? 36 : Math.min(...nodes.map((n) => n[2] - 175 * n[4])) - 30,
+          x1 = vertical ? 864 : Math.max(...nodes.map((n) => n[2] + 175 * n[4])) + 30,
+          y0 = Math.min(...nodes.map((n) => n[3] - 200 * n[4])) - 40,
+          y1 = Math.max(...nodes.map((n) => n[3] + 134 * n[4] + 60)) + 30
+        board(
+          dia,
+          x0,
+          Math.max(vertical ? 200 : 126, y0),
+          x1 - x0,
+          y1 - Math.max(vertical ? 200 : 126, y0),
+        )
+      }
       // Groups sit behind everything else in the diagram.
       for (const g of groupBoxes(d, vertical, !!label(scene, time) || !!d.traffic?.length)) {
         const col = palette[g.hue]
@@ -1707,12 +1760,12 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
       }
       edges.forEach(([a, b], i) => {
         dia.globalAlpha = cut[i] ? 0.13 : 1
-        link(dia, a, b, 0, true)
+        link(dia, a, b, 0, true, look.flat ? look.label : '')
       })
       dia.globalAlpha = 1
       nodes.forEach((n, i) => {
         dia.globalAlpha = d.nodes[i].faded ? 0.37 : 1
-        device(dia, n, thumb || vertical, look.label, look.bg)
+        device(dia, n, thumb || vertical, look.label, look.bg, look.flat)
         if (vertical) {
           dia.textAlign = 'center'
           dia.fillStyle = look.label
@@ -1750,7 +1803,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
         rows.forEach((r, i) => head.fillText(r, 450, (nodes.length ? 145 : 687) + step * i, 802))
         head.restore()
       } else if (scene.kind === 'text') {
-        glow(head, 800, 435, 510, blue, 0.16)
+        if (!look.flat) glow(head, 800, 435, 510, blue, 0.16)
         head.fillStyle = look.number
         head.fillRect(750, 300, 100, 7)
         head.fillStyle = look.title
@@ -1842,7 +1895,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     } else if (!thumb && !d.traffic?.length && !events)
       edges.forEach(([a, b], i) => {
         if (cut[i]) return
-        link(c, a, b, time + i * 0.24)
+        link(c, a, b, time + i * 0.24, false, look.flat ? look.label : '')
       })
     let traffic: TrafficState | undefined,
       stride = 1
@@ -1869,7 +1922,8 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
                 : look.info
         const [x, y] = along(tracks[p.flow][p.edge], p.u)
         c.globalAlpha = Math.max(0, Math.min(1, p.alpha))
-        c.drawImage(sprite(color), x - r, y - r, r * 2, r * 2)
+        if (look.flat) c.drawImage(dot(color, look.label), x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6)
+        else c.drawImage(sprite(color), x - r, y - r, r * 2, r * 2)
       }
       c.globalAlpha = 1
     }
@@ -1893,7 +1947,7 @@ export function makeRenderer(canvas: HTMLCanvasElement) {
     // The narrated packet is the subject, so it passes over the edge labels.
     if (events && !thumb) sendLayer(c, d, events, at, look, vertical)
     if (events && !thumb) noteLayer(c, d, events, at, look, vertical, status)
-    if (nodes.length < 2 && !thumb) {
+    if (nodes.length < 2 && !thumb && !look.flat) {
       const x = 800 + Math.sin(time * 1.6) * 200
       glow(c, x, 405, 260, green, 0.07)
     }

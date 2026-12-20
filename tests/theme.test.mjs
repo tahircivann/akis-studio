@@ -4,8 +4,8 @@ import { themes, themeIds, contrast, lowContrast, theme } from '../src/theme.ts'
 import { audit } from '../src/readability.ts'
 import { kinds, styled } from '../src/model.ts'
 
-test('both channel styles keep every text colour at 4.5:1 or more', () => {
-  assert.equal(themeIds.length, 2)
+test('every channel style keeps every text colour at 4.5:1 or more', () => {
+  assert.equal(themeIds.length, 3)
   for (const id of themeIds) assert.deepEqual(lowContrast(themes[id]), [], id)
   assert.equal(Math.round(contrast('#ffffff', '#000000')), 21)
   assert.ok(lowContrast({ ...themes.gece, muted: '#333333' }).some((l) => l.name === 'Satır numarası'))
@@ -45,4 +45,20 @@ test('long titles and captions are reported per scene and aspect, short ones pas
   assert.ok(found.every((f) => f.index === 1))
   assert.ok(found.some((f) => f.aspect === '16:9' && /Başlık sıkışıyor/.test(f.text)))
   assert.ok(found.some((f) => f.aspect === '9:16' && /Altyazı \d satır/.test(f.text)))
+})
+
+test('S55: the isometric look is light, flat and derives three face tones from one colour', async () => {
+  const { tones, calmHue, blend } = await import('../src/iso.ts')
+  const t = themes.izometrik
+  assert.equal(t.flat, true)
+  // A pale ground: black text on it reads at 10:1 or more.
+  assert.ok(contrast(t.bg, '#000000') > 10)
+  assert.equal(blend('#000000', '#ffffff', 0.5), '#808080')
+  const v = tones(calmHue('#439cff'))
+  assert.equal(v.left, '#5b8fd1')
+  // Top lighter than the colour, the right side darker, the outline darker still.
+  const lum = (h) => contrast(h, '#000000')
+  assert.ok(lum(v.top) > lum(v.left) && lum(v.left) > lum(v.right) && lum(v.right) > lum(v.edge))
+  // Unknown colours (theme state colours) pass through unchanged.
+  assert.equal(calmHue('#be3220'), '#be3220')
 })
