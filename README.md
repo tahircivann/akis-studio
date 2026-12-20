@@ -75,6 +75,16 @@ Ekranda olan şey kulağa da gelir. Veri akışı kısa bir hışırtı, hata bo
 - Anlatım sürerken her efektin tepesi, o andaki konuşmanın tepesinin en az 12 dB altında tutulur. Sessiz anlarda efekt kendi düzeyinde çalar.
 - Kaydı olmayan sahneler de efektleri taşır; böylece sessiz taslak bile canlı duyulur.
 
+### Okuma süresi
+
+Okunurluk denetimi yazının boyutunun yanında ekranda ne kadar kaldığına da bakar. Kısa kalan yazı, sahnesi ve saniyesiyle **Süre** başlığı altında listelenir: stüdyoda Stil ve YAML panellerinde, `npm run render` raporunda.
+
+- **Not, başlık ve terminal yanıtı:** harf sayısı / 15 + 1,5 saniye ekranda kalmalı. Not, aynı yerdeki bir sonraki not onu değiştirene ya da sahne bitene kadar görünür sayılır.
+- **Altyazı:** sesle birlikte okunduğu için saniyede en çok 17 harf.
+- Uyarıdır, video yine üretilir. `--strict` ile render durur.
+- Belgeden üretilen taslak, notları okunacak kadar erken yerleştirir.
+- Soğuk açılış bilinçli bir kısa bakıştır, denetlenmez; kaynak sahnesi kendi yerinde denetlenir.
+
 ## Bir teknik soruyu videoya dönüştür
 
 1. **Yeni proje → Teknik sorudan sahne planı** ile sorunu ve kime anlatacağını yaz. **Pilot ders** seçeneğinde çift sipariş, eşzamanlı yeniden deneme ve eski önbellek verisi örnekleri bulunur.
@@ -196,7 +206,7 @@ npm run render -- bolumler/kuyruk.yaml
 | `--fit` | Metni sahneden uzun olan kayıtsız sahneleri uzat; olaylar birlikte ölçeklenir (kısaltmaz). Kayıtlı sahne kaydın süresini alır. |
 | `--no-lock` | Hareketleri kayda kilitleme; YAML'da yazıldıkları zamanda bırak |
 | `--no-hook` | Projede `hook` olsa da soğuk açılış koyma |
-| `--strict` | Okunurluk bulgusu varsa hata ver |
+| `--strict` | Okunurluk bulgusu (okuma süresi dahil) varsa hata ver |
 | `--force` | Gizlilik bulgusu olsa da üret |
 | `--webm` | MP4 yerine WebM |
 

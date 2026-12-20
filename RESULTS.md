@@ -361,6 +361,16 @@ Bekleyenler: seslendirme, kanala yükleme ve bir hafta sonra YouTube Studio'dan 
 - Stüdyo: Dışa aktar ekranında **Soğuk açılış** seçeneği, 390 piksel genişlikte taşmadan, sayfa hatası olmadan çalıştı. Kare (100), stüdyo, e2e, taslak ve Voicebox testleri değişmeden geçti.
 - **Ölçülmedi:** soğuk açılışın izleyici tutmaya etkisi. YouTube Studio'daki ilk 30 saniye tutma oranı, açılışlı ve açılışsız bölümlerle karşılaştırılmalı.
 
+## S53 · Okuma süresi denetimi
+
+- Kural (`src/readability.ts`, `readingIssues`): not, başlık ve terminal yanıtı harf sayısı / 15 + 1,5 sn ekranda kalmalı; terminal yanıtına yazılmadan önceki 0,5 sn düşünme payı eklenir. Altyazı sesle okunduğu için saniyede en çok 17 harf. Not, aynı düğümdeki ya da bağlantıdaki bir sonraki not onu değiştirene ya da sahne bitene kadar görünür sayılır. Soğuk açılış denetlenmez.
+- Bulgular okunurluk denetimine **Süre** başlığıyla eklendi; stüdyonun Stil ve YAML panellerinde ve render raporunda görünüyor. `--strict` ile render duruyor, olmadan yalnızca listeleniyor.
+- Taslak testi ilk çalıştırmada gerçek bir sorun buldu: belgeden üretilen bir sahnede 45 harflik uyarı notu 8 sn'lik sahnenin 4,4. saniyesinde geliyor, 3,6 sn kalıyordu (gereken 4,5 sn). Taslak artık notu okunacak kadar erken koyuyor; aynı parçaya ikinci bir not ilkini kısaltacaksa ikincisi konmuyor. Beş taslak senaryosu bulgusuz geçti.
+- Örnek bölüm (`examples/bolum-01`): 8 notun hepsi yeterli kalıyor, bulgu yok. Altyazılar kayıtla üretildiği için örnekte altyazı yok; metinden planlanan sürelerle üretilen altyazılarda 8. sahne saniyede 17,6 harfe çıkıyor ve uyarılıyor (kayıt sahne süresini kendi belirleyecek).
+- 6 yeni birim testi (toplam 157): kuralın kendisi, kısa not ve sahne uzayınca uyarının kalkması, aynı yerde değiştirilen not, başka düğümdeki not, boş notla silme, hızlı altyazı ve sahne sonunda kesilen altyazı, terminal yanıtı, başlık, denetimde **Süre** başlığı, soğuk açılışın atlanması.
+- **Videoda** (`tests/render.mjs`): 2 sn'lik sahnede 1. saniyede gelen not raporda "Sahne 1 · Süre · Not 1,0 sn'de 1,0 sn kalıyor, okumak 3,4 sn ister" olarak çıkıyor, render başarılı. Stüdyo ve taslak testleri geçti.
+- **Ölçülmedi:** 15 harf/sn ve 17 harf/sn eşiklerinin Türkçe teknik metinde izleyiciye uygunluğu. Eşikler yaygın altyazı kurallarından alındı, kanalda denenmedi.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

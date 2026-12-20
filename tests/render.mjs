@@ -160,6 +160,18 @@ try {
   assert.match(r.out, /Okunurluk:\n {2}Sahne 1 · /)
   assert.equal(run(join(b, 'uzun.yaml'), '--check').code, 0)
 
+  // Reading time (S53): a note that leaves before it can be read is listed with its second.
+  writeFileSync(
+    join(b, 'kisa.yaml'),
+    yaml().replace(
+      '      - { t: 0.2, camera: q }',
+      '      - { t: 0.2, camera: q }\n      - { t: 1, note: q, text: Kuyruk dolarsa işçi yetişemez }',
+    ),
+  )
+  r = run(join(b, 'kisa.yaml'), '--check')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /Sahne 1 · Süre · Not 1,0 sn'de 1,0 sn kalıyor, okumak 3,4 sn ister/)
+
   // A .akis backup with the recording inside.
   const zip = zipSync(
     { 'project.yaml': strToU8(yaml()), 'ses-01.wav': new Uint8Array(wav()) },
