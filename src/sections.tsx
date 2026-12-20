@@ -46,6 +46,7 @@ import { makeRenderer } from './render'
 import { used, generate, lastUsage } from './generate'
 import { encode } from './media'
 import { Dialog, Confirm, Select, Art, Consent } from './ui'
+import { withHook } from './hook'
 import { planFromQuestion, planScenes, roles } from './plan'
 import { pilots } from './pilots'
 import { meter } from './metrics'
@@ -693,6 +694,11 @@ export function ExportPanel({
   const p = { ...project, scenes, name: project.name + (vertical ? ' - Shorts' : '') }
   const captions = scenes.some((s) => s.cues?.length)
   const outputScenes = styled(project, burn ? scenes : scenes.map((s) => ({ ...s, cues: undefined })))
+  // S48: the cold open goes in front of the video and its captions, not the cover.
+  const [opens, open] = useState(!!project.hook)
+  const choice = opens ? (project.hook ?? true) : false
+  const videoScenes = withHook(outputScenes, choice)
+  const opening = videoScenes[0]?.hook
   const files = captions ? (
     <div className="pair">
       {['SRT', 'VTT'].map((f) => (
@@ -700,7 +706,9 @@ export function ExportPanel({
           key={f}
           onClick={() =>
             download(
-              new Blob([subtitles(scenes, f === 'VTT')], { type: 'text/plain;charset=utf-8' }),
+              new Blob([subtitles(withHook(scenes, choice), f === 'VTT')], {
+                type: 'text/plain;charset=utf-8',
+              }),
               p.name + '.' + f.toLowerCase(),
             )
           }
@@ -756,7 +764,7 @@ export function ExportPanel({
     }
   }
   const count = p.scenes.filter((s) => s.voice).length,
-    seconds = duration(p.scenes)
+    seconds = duration(videoScenes)
   const warn =
     checkProject(project, settings.extra) ||
     checkProject(p, settings.extra) ||
@@ -777,7 +785,7 @@ export function ExportPanel({
             })
           : undefined
       const blob = await encode(
-        outputScenes,
+        videoScenes,
         Number(height),
         format === 'mp4',
         abort.signal,
@@ -955,6 +963,25 @@ export function ExportPanel({
               {direct ? 'Açık' : 'Kapalı'}
             </button>
           )}
+          <Consent
+            checked={opens}
+            onChange={(v) => {
+              open(v)
+              approve(false)
+            }}
+          >
+            Soğuk açılış
+            {opens &&
+              (opening
+                ? ' · Sahne ' +
+                  (project.scenes.findIndex((x) => x.id === scenes[opening.index].id) + 1) +
+                  ', ' +
+                  opening.from.toLocaleString('tr-TR') +
+                  '. saniyeden ' +
+                  videoScenes[0].seconds.toLocaleString('tr-TR') +
+                  ' sn'
+                : ' · çarpıcı bir an bulunamadı')}
+          </Consent>
           {captions && (
             <Consent
               checked={burn}

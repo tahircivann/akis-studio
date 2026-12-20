@@ -46,6 +46,15 @@ Hazır pakette derlenmiş `dist` dizini bulunur. Bu yüzden ilk çalıştırma i
 4. Oynatıcının **16:9** düğmesi **9:16** önizlemesine geçer. **Dışa aktar → Shorts** altında sahneleri seç. Dikey çıktı 1080 × 1920 veya 720 × 1280 olur. Azami süre 180 saniye. Başlık, diyagram ve altyazı için ayrı alanlar ayrılır.
 5. **Yeni proje → Hazır konu seç → Dayanıklı API tasarımı** ile istek kotası, yeniden deneme ve devre kesici animasyonlarını hem normal akışta hem hata durumunda incele.
 
+### Soğuk açılış
+
+Video, bölümün en çarpıcı anıyla açılır: üç saniye boyunca bir parça kırmızıya döner, sayaç 27'ye çıkar ya da istek dalgası gelir; ekran kararır, "Nasıl buraya geldik?" yazar ve bölüm baştan başlar. An olaylardan seçilir: hata en ağır basar, sonra uyarı notları, büyük sayılar ve kalabalık trafik. En güçlü olay sorunun gelmesinden önce tam görünür.
+
+- YAML'da en üstte `hook: true`. Yalnızca bir sahneden almak için `hook: 4`. Belgeden üretilen taslaklarda açık gelir; eski projelerde kapalıdır.
+- Stüdyoda **Dışa aktar → Soğuk açılış**. Seçilen anı yanında gösterir (ör. "Sahne 4, 13,6. saniyeden 3 sn"). Shorts'ta an seçili sahnelerden aranır.
+- Açılış, kaynak sahnenin görüntüsünü, sesini, efektlerini ve altyazısını o andan itibaren kullanır. Sahne numaraları değişmez; SRT ve VTT açılışı da içerir.
+- Hiç olay yoksa açılış konmaz ve bu söylenir. Komut satırında `--no-hook` kapatır.
+
 ### Sese kilitlenen hareketler
 
 Bir sahneyi kaydettiğinde hareketler konuşmana uyar. Taslak her hareketi anlatıldığı cümleye göre yerleştirir; kayıttan sonra uygulama her cümlenin sesteki başlangıcını bulur ve hareketleri cümleleriyle birlikte kaydırır. "Herkes aynı anda tekrar dener" cümlesini 5,6. saniyede söylersen sayaç ve kırmızı servis de 5,6. saniyede gelir, taslaktaki 4. saniyede değil. Bir cümlenin ortasındaki hareket, iki cümle arasındaki payını korur. Trafik başlangıçları da kayar.
@@ -186,6 +195,7 @@ npm run render -- bolumler/kuyruk.yaml
 | `--no-say` | Konuşma metninden altyazı üretme (altyazısı olmayan sahneler metinden altyazı alır) |
 | `--fit` | Metni sahneden uzun olan kayıtsız sahneleri uzat; olaylar birlikte ölçeklenir (kısaltmaz). Kayıtlı sahne kaydın süresini alır. |
 | `--no-lock` | Hareketleri kayda kilitleme; YAML'da yazıldıkları zamanda bırak |
+| `--no-hook` | Projede `hook` olsa da soğuk açılış koyma |
 | `--strict` | Okunurluk bulgusu varsa hata ver |
 | `--force` | Gizlilik bulgusu olsa da üret |
 | `--webm` | MP4 yerine WebM |

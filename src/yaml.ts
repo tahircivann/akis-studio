@@ -107,6 +107,7 @@ export function toYaml(p: Project): { text: string; media: Media } {
     name: p.name,
     theme: p.theme,
     sfx: p.sfx ? (p.sfx === 1 ? true : p.sfx) : undefined,
+    hook: p.hook || undefined,
     scenes,
     cards: p.cards.map((c) =>
       clean({
@@ -147,7 +148,8 @@ export function toYaml(p: Project): { text: string; media: Media } {
     '# Olaylar: focus, send: a -> b, state + is, note + text, count + value, step + row + is, camera (+ zoom),\n' +
     '# note: a -> b (bağlantıya), tone: info | warn | danger; terminal: cmd, out, ask + reply, exit.\n' +
     '# notes (ya da say): sahnenin konuşma metni; altyazı ve süre önerisi buradan gelir.\n' +
-    '# sfx: true (ya da 0–1 arası düzey) olaylara ses efekti ekler.\n'
+    '# sfx: true (ya da 0–1 arası düzey) olaylara ses efekti ekler.\n' +
+    '# hook: true en çarpıcı anı videonun başına koyar; hook: 3 yalnızca 3. sahneye bakar.\n'
   return { text: head + doc.toString({ lineWidth: 0 }), media }
 }
 
