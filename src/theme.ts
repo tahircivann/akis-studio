@@ -21,8 +21,8 @@ export type Theme = {
   muted: string
   titleScale: number
   captionScale: number
-  // Light ground, flat isometric parts, ink routes (S55).
-  flat?: boolean
+  // Flat isometric parts and ink routes on a light or a dark ground (S55).
+  flat?: 'light' | 'dark'
 }
 export const themes = {
   gece: {
@@ -93,7 +93,31 @@ export const themes = {
     muted: '#6b6658',
     titleScale: 1,
     captionScale: 1,
-    flat: true,
+    flat: 'light',
+  },
+  'izometrik-gece': {
+    name: 'İzometrik · gece mavisi',
+    bg: '#080d1a',
+    glowA: '#263465',
+    glowB: '#0a3767',
+    grid: '#718bd81b',
+    dots: '#8eaeed39',
+    vignette: '#060915',
+    title: '#f6f7ff',
+    number: '#68efbb',
+    rule: '#64748a',
+    label: '#edf3ff',
+    panel: '#0c1527',
+    captionBg: '#030713',
+    captionText: '#ffffff',
+    info: '#439cff',
+    ok: '#38e7b5',
+    fail: '#ff605e',
+    warn: '#ffba50',
+    muted: '#8190ab',
+    titleScale: 1,
+    captionScale: 1,
+    flat: 'dark',
   },
 } satisfies Record<string, Theme>
 export type ThemeId = keyof typeof themes

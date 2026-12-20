@@ -57,7 +57,7 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | Genel olay sözlüğü (odak, gönderim, durum, not, sayaç, adım, kamera, terim) | S33 | ✅ |
 | Sıralı liste ve transaction kutusu | S34 | ✅ |
 | Sahne başına kamera yönetmenliği | S26 | ✅ |
-| İzometrik görünüm: açık zemin, üç tonlu parçalar, zemin plakası | S55 | İzometrik ✅; mekanizma ve plan çizimi açık |
+| İzometrik görünüm: açık ya da gece mavisi zemin, üç tonlu parçalar, zemin plakası | S55 | İzometrik ✅; mekanizma ve plan çizimi açık |
 | Terminal paneli ve uyarı notları | S36 | ✅ |
 | 9:16'da kod ve terminal sahnelerinde büyük diyagram | S43 | ✅ |
 

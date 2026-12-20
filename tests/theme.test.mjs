@@ -5,7 +5,7 @@ import { audit } from '../src/readability.ts'
 import { kinds, styled } from '../src/model.ts'
 
 test('every channel style keeps every text colour at 4.5:1 or more', () => {
-  assert.equal(themeIds.length, 3)
+  assert.equal(themeIds.length, 4)
   for (const id of themeIds) assert.deepEqual(lowContrast(themes[id]), [], id)
   assert.equal(Math.round(contrast('#ffffff', '#000000')), 21)
   assert.ok(lowContrast({ ...themes.gece, muted: '#333333' }).some((l) => l.name === 'Satır numarası'))
@@ -50,7 +50,9 @@ test('long titles and captions are reported per scene and aspect, short ones pas
 test('S55: the isometric look is light, flat and derives three face tones from one colour', async () => {
   const { tones, calmHue, blend } = await import('../src/iso.ts')
   const t = themes.izometrik
-  assert.equal(t.flat, true)
+  assert.equal(t.flat, 'light')
+  assert.equal(themes['izometrik-gece'].flat, 'dark')
+  assert.equal(themes['izometrik-gece'].bg, themes.gece.bg)
   // A pale ground: black text on it reads at 10:1 or more.
   assert.ok(contrast(t.bg, '#000000') > 10)
   assert.equal(blend('#000000', '#ffffff', 0.5), '#808080')

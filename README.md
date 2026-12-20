@@ -90,6 +90,7 @@ Okunurluk denetimi yazının boyutunun yanında ekranda ne kadar kaldığına da
 "Nasıl çalışır" anlatımı için açık zeminli, düz renkli bir görünüm. Sistem tek bir plakanın üzerinde durur. Her parça izometrik bir bloktur: üst yüzü açık, sol yüzü kendi rengi, sağ yüzü koyu ve her parça kendi renginin koyu tonuyla çevrelenir. Parlama ve degrade yoktur. Bağlantılar kesik mürekkep çizgisi, istekler mürekkep halkalı düz noktalardır. Odak dışındaki parçalar zemine doğru solar, hata ve yavaşlama renkle ve yazıyla gösterilir.
 
 - **Stil → İzometrik · açık zemin** ile seç. YAML'da en üstte `theme: izometrik`, ya da tek sahnede `theme: izometrik`.
+- Koyu zemin isteyenler için **İzometrik · gece mavisi** (`theme: izometrik-gece`): aynı parçalar ve plaka, gece mavisi zemin ve renkler; parçalar kendi canlı renklerini korur.
 - Bütün parça türleri (istemci, sunucu, veritabanı, önbellek, kuyruk, yük dengeleyici, işçi, kullanıcı, kilit, saat, terminal, dosya, bulut) bu görünümde ayrı çizilir. Yerleşim, etiketler, notlar, kamera ve okunurluk denetimi aynı kalır.
 - Kod ve terminal panelleri koyu kalır; açık zeminde ekran gibi durur.
 
