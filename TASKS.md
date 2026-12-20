@@ -1,6 +1,6 @@
 # Akış Studio · YouTube üretim planı
 
-**18 Aralık 2026** · [Canlı stüdyo](https://tahircivann.github.io/akis-studio/) · [Açık görevler](https://github.com/tahircivann/akis-studio/issues?q=is%3Aissue%20is%3Aopen%20sort%3Acreated-asc) · [2.0 ölçümleri](https://github.com/tahircivann/akis-studio/blob/2fe08dd/RESULTS.md)
+**18 Aralık 2026** · [Canlı stüdyo](https://tahircivann.github.io/akis-studio/) · [Durum özeti](DURUM.md) · [Açık görevler](https://github.com/tahircivann/akis-studio/issues?q=is%3Aissue%20is%3Aopen%20sort%3Acreated-asc) · [2.0 ölçümleri](https://github.com/tahircivann/akis-studio/blob/2fe08dd/RESULTS.md)
 
 **Hedef** bir teknik soruyu kendi sesinle 3–5 dakikada anlatmak, hatalı bir cümleyi kolayca düzeltmek ve aynı projeden telefonda anlaşılabilen bir Shorts üretmek. Bu dönemde geliştirme önceliği stüdyoda. Temel akış GitHub Pages üzerinde hesap, model kurulumu ve ücretli API gerekmeden çalışmalı.
 

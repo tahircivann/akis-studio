@@ -1,6 +1,6 @@
 # Akış Studio
 
-[Görev listesi](TASKS.md) · [Test ve ölçüm sonuçları](RESULTS.md)
+[Durum özeti](DURUM.md) · [Görev listesi](TASKS.md) · [Test ve ölçüm sonuçları](RESULTS.md)
 
 Bir yazılım problemini diyagramlarla ve kendi sesinle anlat. Yatay YouTube videosu ve dikey Shorts hazırlayabilirsin. Mikrofon kaydı, dosyadan ses ekleme, sahne düzenleme, animasyon, önizleme ve kodlama tarayıcıda çalışır.
 
