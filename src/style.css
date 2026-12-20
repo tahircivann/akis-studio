@@ -1793,6 +1793,19 @@ main > .warn {
 .planCard textarea {
   resize: vertical;
 }
+/* Sound effects switch in the style panel */
+.sfx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.sfx .consent {
+  white-space: nowrap;
+}
+.sfx small {
+  flex-basis: 100%;
+}
 label.inline {
   display: flex;
   align-items: center;

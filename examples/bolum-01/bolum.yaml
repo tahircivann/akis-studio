@@ -3,6 +3,7 @@
 # Üretim: npm run render -- examples/bolum-01/bolum.yaml --fit
 # Shorts: npm run render -- examples/bolum-01/bolum.yaml --fit --format 9x16 --scene 1,4-6
 name: Tekrar deneme neden her şeyi bozabilir?
+sfx: true
 scenes:
   - title: Tekrar deneme neden her şeyi bozabilir?
     kind: text

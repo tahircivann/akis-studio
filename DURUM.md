@@ -15,7 +15,7 @@ Bu sayfa projenin tek bakışta özetidir: bir video bugün nasıl üretilir, ha
 | 3. Kontrol | Stüdyoda **YAML** ile aç, sahneleri izle. Gizlilik ve okunurluk denetimi her adımda çalışır. | 🟡 |
 | 4a. Ses: kendi kaydın | Stüdyoda okuma ekranıyla cümle cümle kaydet. Altyazılar metinden üretilip sese hizalanır. | 🟡 |
 | 4b. Ses: klon sesin | `npm run voice -- bolum.yaml`. Voicebox ile her cümle okunur; altyazı, hareket ve süre sese göre ayarlanır. Türkçe kalitesi henüz denenmedi. | ✅ |
-| 5. Video | `npm run render -- bolum.yaml` ya da stüdyoda **Dışa aktar**. Aynı kaynaktan 16:9, 9:16, SRT ve VTT. | ✅ |
+| 5. Video | `npm run render -- bolum.yaml` ya da stüdyoda **Dışa aktar**. Aynı kaynaktan 16:9, 9:16, SRT ve VTT. Olaylar ses efektiyle duyulur (`sfx: true`). | ✅ |
 | 6. Yayın | YouTube'a yükleme, başlık, kapak, açıklama. | ❌ elle |
 | 7. Ölçüm | YouTube Studio'da izlenme süresi ve izleyici tutma. Stüdyoda **Ölçümler** paneli insanlı pilotlar içindir. | ❌ elle |
 
@@ -69,6 +69,7 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | Belgeden taslak, isteğe bağlı yerel model | S37 | ✅ |
 | Taslak metne göre animasyon seçiyor: durum, sayaç, trafik, zamanlama | S42 | ✅ |
 | Voicebox ile seslendirme ve cümle önbelleği | S47 | Kod bitti |
+| Olaylara bağlı ses efektleri, konuşma altında kısma | S49 | ✅ (kulakla dinleme ve izleyiciye etkisi ölçülmedi) |
 
 ### Yayın
 
@@ -99,9 +100,10 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | [S42](RESULTS.md#s42--taslak-hazır-animasyonları-seçiyor) | Taslak animasyon seçiyor | Tamamlandı |
 | [S43](RESULTS.md#s43--916-kod-ve-terminal-sahnelerinde-büyük-diyagram) | 9:16 büyük diyagram | Tamamlandı |
 | [S47](RESULTS.md#s47--voicebox-ile-kendi-klon-sesinle-anlatım-kod) | Voicebox ile klon ses | Kod bitti; Türkçe kalite denemesi sende |
-| S24, S25, S27–S31, S35, S44–S46, S48–S52 | Sıradaki işler | Açık |
+| [S49](RESULTS.md#s49--olaylara-bağlı-ses-efektleri) | Ses efektleri | Tamamlandı |
+| S24, S25, S27–S31, S35, S44–S46, S48, S50–S52 | Sıradaki işler | Açık |
 
-Test durumu: `npm test` 133 birim testi geçiyor. Kare karşılaştırması, stüdyo, demo, Shorts, render, taslak ve ses için ayrı tarayıcı testleri var ([Kaynaktan geliştirme](README.md#kaynaktan-geliştirme)).
+Test durumu: `npm test` 140 birim testi geçiyor. Kare karşılaştırması, stüdyo, demo, Shorts, render, taslak ve ses için ayrı tarayıcı testleri var ([Kaynaktan geliştirme](README.md#kaynaktan-geliştirme)).
 
 ## Sırada ne var?
 
@@ -110,16 +112,15 @@ Test durumu: `npm test` 133 birim testi geçiyor. Kare karşılaştırması, st�
 | 1 | [S41 · İlk gerçek bölüm](https://github.com/tahircivann/akis-studio/issues/55) | Aracı gerçek bir yayında denemek; sonraki işleri gerçek eksikler belirler |
 | 2 | [S47 · Klon sesle anlatım](https://github.com/tahircivann/akis-studio/issues/68) | Kayıt yapmadan bölüm; Türkçe kalitesi iyiyse en büyük zaman kazancı |
 | 3 | [S45 · Sese kilitlenen hareketler](https://github.com/tahircivann/akis-studio/issues/65) | Hareketler cümleye değil, söylendiği sözcüğe otursun |
-| 4 | [S49 · Olaylara bağlı ses efektleri](https://github.com/tahircivann/akis-studio/issues/72) | En az emekle en çok dikkat: ekrandaki değişim kulağa da ulaşır |
-| 5 | [S48 · Otomatik soğuk açılış](https://github.com/tahircivann/akis-studio/issues/71) | İlk 3 saniyede bölümün en dramatik anı |
-| 6 | [S46 · Tek kayıtla bütün bölüm](https://github.com/tahircivann/akis-studio/issues/66) | Bütün bölümü tek seferde okuyup sahnelere otomatik bölmek |
-| 7 | [S52 · Hareket kalitesi ve derinlik](https://github.com/tahircivann/akis-studio/issues/75) | Yaylı geçişler, odak, parallax: daha az sunum, daha çok motion design |
-| 8 | [S50 · Simülasyondan canlı grafik](https://github.com/tahircivann/akis-studio/issues/73) | Gecikme ve hata oranı diyagramla aynı saatte; doğruluğu simülasyondan |
-| 9 | [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61) | Altyazı satırları anlam ortasından kırılmasın |
-| 10 | [S35 · Senaryo varyantları](https://github.com/tahircivann/akis-studio/issues/41) | Aynı diyagramda hata ve çözüm akışı |
-| 11 | [S51 · Yan yana iki dünya](https://github.com/tahircivann/akis-studio/issues/74) | Önce ve sonra aynı ekranda, ortak saatle |
-| 12–13 | [S24](https://github.com/tahircivann/akis-studio/issues/27), [S25](https://github.com/tahircivann/akis-studio/issues/28) · Konu paketleri | Sık konular için hazır parçalar |
-| 14–18 | [S27](https://github.com/tahircivann/akis-studio/issues/30)–[S31](https://github.com/tahircivann/akis-studio/issues/34) | 3B çizim, model, ışık, sahne başına model, görsel editör (P3). Ölçüm olumlu çıkmadan gerçek 3B'ye girilmez. |
+| 4 | [S48 · Otomatik soğuk açılış](https://github.com/tahircivann/akis-studio/issues/71) | İlk 3 saniyede bölümün en dramatik anı |
+| 5 | [S46 · Tek kayıtla bütün bölüm](https://github.com/tahircivann/akis-studio/issues/66) | Bütün bölümü tek seferde okuyup sahnelere otomatik bölmek |
+| 6 | [S52 · Hareket kalitesi ve derinlik](https://github.com/tahircivann/akis-studio/issues/75) | Yaylı geçişler, odak, parallax: daha az sunum, daha çok motion design |
+| 7 | [S50 · Simülasyondan canlı grafik](https://github.com/tahircivann/akis-studio/issues/73) | Gecikme ve hata oranı diyagramla aynı saatte; doğruluğu simülasyondan |
+| 8 | [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61) | Altyazı satırları anlam ortasından kırılmasın |
+| 9 | [S35 · Senaryo varyantları](https://github.com/tahircivann/akis-studio/issues/41) | Aynı diyagramda hata ve çözüm akışı |
+| 10 | [S51 · Yan yana iki dünya](https://github.com/tahircivann/akis-studio/issues/74) | Önce ve sonra aynı ekranda, ortak saatle |
+| 11–12 | [S24](https://github.com/tahircivann/akis-studio/issues/27), [S25](https://github.com/tahircivann/akis-studio/issues/28) · Konu paketleri | Sık konular için hazır parçalar |
+| 13–17 | [S27](https://github.com/tahircivann/akis-studio/issues/30)–[S31](https://github.com/tahircivann/akis-studio/issues/34) | 3B çizim, model, ışık, sahne başına model, görsel editör (P3). Ölçüm olumlu çıkmadan gerçek 3B'ye girilmez. |
 
 **Önerilen, onay bekliyor** (henüz görev olarak eklenmedi):
 
@@ -135,7 +136,8 @@ Bu adımlar yalnızca senin bilgisayarında, sesinle ya da hesabınla yapılabil
 1. **S41:** [Örnek bölümü](examples/bolum-01) seslendir (kendi kaydın ya da S47), YouTube'a yükle, bir hafta sonra YouTube Studio'dan ortalama izlenme süresini ve izleyici tutma eğrisini bildir.
 2. **S47:** Voicebox'ı kur, Türkçe profil ve Chatterbox Multilingual ile `npm run voice -- examples/bolum-01/bolum.yaml` çalıştır. Telaffuz, teknik terimler, doğallık ve süre için kısa not ver.
 3. **S01–S04:** Gerçek mikrofonla Chrome ve Edge'de beş dakikalık senkron denemesi, beş yeni kişiyle ilk kullanım denemesi ([adımlar](RESULTS.md#gerçek-ortamda-kalan-denemeler)).
-4. **S11:** Üç pilot derste üretim süresi ve beş izleyiciden kaçının konuyu anladığı.
+4. **S49:** Örnek bölümü ses efektleriyle dinle; efekt düzeyi rahatsız ediyor ya da az geliyorsa söyle, varsayılanı ayarlayayım.
+5. **S11:** Üç pilot derste üretim süresi ve beş izleyiciden kaçının konuyu anladığı.
 
 ## Açık kaynak araç notu
 

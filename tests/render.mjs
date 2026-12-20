@@ -240,6 +240,104 @@ try {
   assert.equal(r.code, 0, r.out)
   assert.ok(!existsSync(join(c, 'yok', 'metin.srt')))
 
+  // Sound effects (S49): each event is heard on its own frame; under speech the effect stays
+  // at least 12 dB below the voice; sfx: false leaves the audio as it was.
+  const e = join(dir, 'e')
+  mkdirSync(e)
+  const speak = wav(4)
+  for (let i = 0; i < 48000 * 4; i++)
+    speak.writeInt16LE(i < 48000 * 2 ? Math.round(Math.sin(i / 9) * 6000) : 0, 44 + i * 2)
+  writeFileSync(join(e, 'ses-02.wav'), speak)
+  const fx = (on) =>
+    [
+      'name: Efekt',
+      ...(on === null ? [] : ['sfx: ' + on]),
+      'scenes:',
+      '  - title: Sessiz',
+      '    kind: flow',
+      '    seconds: 4',
+      '    diagram:',
+      '      nodes:',
+      '        - { id: q, label: Kuyruk, item: queue, x: 450, y: 450 }',
+      '        - { id: w, label: İşçi, x: 1150, y: 450 }',
+      '      edges: [q -> w]',
+      '    events:',
+      '      - { t: 1, state: w, is: fail }',
+      '      - { t: 2.5, count: İstek, value: 3 }',
+      '  - title: Sesli',
+      '    kind: flow',
+      '    seconds: 4',
+      '    voice: ses-02.wav',
+      '    diagram:',
+      '      nodes:',
+      '        - { id: q, label: Kuyruk, item: queue, x: 450, y: 450 }',
+      '        - { id: w, label: İşçi, x: 1150, y: 450 }',
+      '      edges: [q -> w]',
+      '    events:',
+      '      - { t: 1, state: w, is: fail }',
+      '      - { t: 3, state: w, is: ok }',
+      '',
+    ].join('\n')
+  const pcm = (file) => {
+    const r = spawnSync(
+      'ffmpeg',
+      ['-v', 'error', '-i', file, '-f', 'f32le', '-ac', '1', '-ar', '48000', '-'],
+      {
+        maxBuffer: 1 << 26,
+      },
+    )
+    assert.equal(r.status, 0, String(r.stderr))
+    return new Float32Array(r.stdout.buffer, r.stdout.byteOffset, r.stdout.length / 4)
+  }
+  const outputs = {}
+  for (const [name, on] of [
+    ['acik', 'true'],
+    ['kapali', 'false'],
+    ['yok', null],
+  ]) {
+    writeFileSync(join(e, name + '.yaml'), fx(on))
+    r = run(join(e, name + '.yaml'), '--format', '16x9', '--height', '720')
+    assert.equal(r.code, 0, r.out)
+    outputs[name] = pcm(join(e, name + '-16x9.mp4'))
+  }
+  const peak = (x, a, b) => {
+    let p = 0
+    for (let i = Math.round(a * 48000); i < Math.round(b * 48000) && i < x.length; i++)
+      p = Math.max(p, Math.abs(x[i]))
+    return p
+  }
+  const onset = (x, from, to) => {
+    for (let i = Math.round(from * 48000); i < Math.round(to * 48000); i++)
+      if (Math.abs(x[i]) > 0.01) return i / 48000
+    return null
+  }
+  const on = outputs.acik,
+    off = outputs.kapali
+  assert.deepEqual(off, outputs.yok, 'sfx: false changes nothing')
+  // Scene 1 has no recording: before S49 it was silent, now it has the effects.
+  assert.ok(peak(off, 0, 3.8) < 1e-3)
+  const measured = []
+  for (const t of [1, 2.5, 7]) {
+    const at = onset(on, t - 0.1, t + 0.2)
+    assert.ok(at !== null, 'effect at ' + t)
+    measured.push(at - t)
+    assert.ok(Math.abs(at - t) <= 1 / 30, 'effect at ' + t + ' starts at ' + at)
+  }
+  // Scene 2: a fail at 5 s, under speech. The effect is the difference of the two renders.
+  const diff = on.map((v, i) => v - (off[i] ?? 0))
+  const under = 20 * Math.log10(peak(diff, 5, 5.4) / peak(off, 4.95, 5.45))
+  const alone = 20 * Math.log10(peak(diff, 1, 1.4) / peak(off, 4.95, 5.45))
+  assert.ok(under <= -12, 'effect under speech ' + under.toFixed(1) + ' dB')
+  console.log(
+    'S49 effects: onsets ' +
+      measured.map((d) => (d * 1000).toFixed(0) + ' ms').join(', ') +
+      ' · under speech ' +
+      under.toFixed(1) +
+      ' dB, alone ' +
+      alone.toFixed(1) +
+      ' dB next to the voice peak',
+  )
+
   // Usage mistakes.
   assert.equal(run().code, 2)
   assert.equal(run(join(a, 'bolum.yaml'), '--format', 'kare').code, 2)

@@ -1,6 +1,7 @@
 # Belgeden taslak: tekrar-deneme.md · modelsiz
 # Stüdyoda YAML panelinden aç ya da: npm run render -- tekrar-deneme.yaml
 name: Tekrar deneme neden her şeyi bozabilir?
+sfx: true
 scenes:
   - title: Tekrar deneme neden her şeyi bozabilir?
     kind: text

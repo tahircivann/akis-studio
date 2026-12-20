@@ -328,6 +328,17 @@ Bekleyenler: seslendirme, kanala yükleme ve bir hafta sonra YouTube Studio'dan 
 - **Ölçülmedi:** gerçek Voicebox ve Türkçe ses kalitesi. Bu ortamda GPU ve model yok; sahte sunucu ton üretiyor. Türkçe kalite kanal sahibinin bilgisayarında denenecek ve buraya yazılacak.
 - Görülen: elle yerleştirilmiş olaylar, ilk planlandıkları cümlenin içindeki yerlerini koruyor. Bir olayı söylendiği sözcüğe ("yirmi yedi") bağlamak [S45](https://github.com/tahircivann/akis-studio/issues/65) kapsamında.
 
+## S49 · Olaylara bağlı ses efektleri
+
+- Olaylar dokuz sese dönüşüyor: veri akışı ve eski "istek/tekrar" işaretleri hışırtı, hata ve zaman aşımı vuruş, yavaşlama ve geri alma inen ton, düzelme ve başarılı yanıt iki nota, sayaç ve tamamlanan adım tık, not "pop", kamera yumuşak hışırtı, terminal komutu ve onay cevabı tuş sesleri, çıkış kodu 0 ise düzelme, değilse hata sesi. Kalabalık trafikte başarısız istekler en çok 0,15 sn'de bir yumuşak tıkla duyuluyor. Aynı türden 0,08 sn içinde gelen sesler tek ses sayılıyor.
+- Sesler kodla üretiliyor (gürültü, süpürülen filtre, sönen sinüsler); ses dosyası yok. Her ses sonunda 5 ms içinde sönüyor, tık bırakmıyor.
+- Konuşma altında kısma: efektin çaldığı aralıkta (±0,05 sn) kaydın tepe değeri −34 dBFS'i geçiyorsa efektin tepesi bu değerin 0,22 katıyla (−13 dB) sınırlanıyor. Kesim (trim) ve kayıt düzeyi (gain) hesaba katılıyor.
+- Önizleme ve dışa aktarma aynı kazancı kullanıyor. Dışa aktarma beş saniyelik parçalarla karışıyor; iki parçada karıştırmak tek seferdeki örneklerin aynısını veriyor (birim testi).
+- 7 yeni birim testi (toplam 140): olay → ses eşlemesi, terminal, kalabalık seyreltme, seslerin tepe ve sonu, kare doğruluğu ve parça sınırları, konuşma altında −12 dB ve düzey 0, YAML.
+- **Videoda ölçüm** (`tests/render.mjs`, 720p MP4, AAC, FFmpeg ile çözülerek): üç efektin başlangıcı 1, 2,5 ve 7. saniyede, beklenen zamandan 0 ms sapmayla (sınır 33 ms, bir kare). Konuşma sırasındaki hata sesi, efektli ve efektsiz iki çıktının farkıyla ölçüldü: konuşmanın tepesinin 13,0 dB altında. Sessiz anda aynı ses 0,18 tepe değerli (−15 dBFS) sentetik konuşmadan 5 dB yüksek. `sfx: false` ile `sfx` hiç yazılmamış proje örnek örnek aynı sesi verdi.
+- Kare testleri (100 kare), stüdyo, taslak, Voicebox, Shorts ve ses senkronu testleri değişmeden geçti.
+- **Ölçülmedi:** gerçek bir konuşmada efekt düzeylerinin kulağa nasıl geldiği ve izleyici tutmaya etkisi. Varsayılan düzey gerçek kayıtla dinlenip gerekirse ayarlanacak.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.

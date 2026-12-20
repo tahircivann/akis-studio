@@ -4,6 +4,7 @@ import { type Scene, at, duration } from './model.ts'
 import { makeRenderer } from './render.ts'
 import { activeTicks } from './coverage.ts'
 import { cuesFromText, speechSpans } from './script.ts'
+import { type SfxCue, type VoiceTrack, mixSfx, sfxCues, sfxGain, sfxLength, sfxSound } from './sfx.ts'
 const buffers = new Map<Blob, Promise<AudioBuffer>>()
 export function decode(blob: Blob) {
   if (!buffers.has(blob)) {
@@ -41,6 +42,38 @@ function connect(ctx: BaseAudioContext, s: Scene, b: AudioBuffer, when: number, 
   const skip = (s.trim || 0) + offset
   if (skip < b.duration && offset < s.seconds) src.start(when, skip, s.seconds - offset)
 }
+const sceneCues = new WeakMap<Scene, SfxCue[]>()
+// The scene's effects, when the project has them turned on.
+export function effects(s: Scene): SfxCue[] {
+  if (!s.fx) return []
+  if (!sceneCues.has(s)) sceneCues.set(s, sfxCues(s))
+  return sceneCues.get(s)!
+}
+const track = (s: Scene, b: AudioBuffer | null): VoiceTrack | null =>
+  b && {
+    pcm: b.getChannelData(0),
+    rate: b.sampleRate,
+    from: Math.round((s.trim || 0) * b.sampleRate),
+    gain: s.gain ?? 1,
+  }
+// Each effect is its own short source in the preview, at the gain the export gives it.
+function playEffects(ctx: AudioContext, s: Scene, b: AudioBuffer | null, when: number, offset: number) {
+  const voice = track(s, b)
+  for (const c of effects(s)) {
+    const len = sfxLength[c.kind]
+    if (c.t + len <= offset) continue
+    const pcm = sfxSound(c.kind, 48000, c.v)
+    const buf = ctx.createBuffer(1, pcm.length, 48000)
+    buf.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0)
+    const src = ctx.createBufferSource(),
+      gain = ctx.createGain()
+    gain.gain.value = sfxGain(c, s.fx!, voice)
+    src.buffer = buf
+    src.connect(gain)
+    gain.connect(ctx.destination)
+    src.start(when + Math.max(0, c.t - offset), Math.max(0, offset - c.t))
+  }
+}
 export async function playVoices(ctx: AudioContext, scenes: Scene[], from: number) {
   let until = 0
   const buffers = await Promise.all(
@@ -54,6 +87,8 @@ export async function playVoices(ctx: AudioContext, scenes: Scene[], from: numbe
   scenes.forEach((s, i) => {
     if (buffers[i])
       connect(ctx, s, buffers[i], epoch + Math.max(0, start - from), Math.max(0, from - start))
+    if (start + s.seconds > from)
+      playEffects(ctx, s, buffers[i], epoch + Math.max(0, start - from), Math.max(0, from - start))
     start += s.seconds
   })
   return epoch
@@ -94,7 +129,7 @@ export async function encode(
         ? 'H.264 kodlayıcı kullanılamıyor. WebM seç veya güncel Chrome ile dene.'
         : 'VP9 desteği bulunamadı. Güncel Chrome ile dene.',
     )
-  const audio = scenes.some((s) => s.voice)
+  const audio = scenes.some((s) => s.voice || effects(s).length)
   if (
     audio &&
     mp4 &&
@@ -138,7 +173,18 @@ export async function encode(
       if (sound && f === nextAudioFrame) {
         const frames = Math.min(fps * 5, Math.round((s.seconds - offset) * fps))
         const ctx = new OfflineAudioContext(1, frames * 1600, 48000)
-        if (s.voice) connect(ctx, s, await decode(s.voice), 0, offset)
+        const voice = s.voice ? await decode(s.voice) : null
+        if (voice) connect(ctx, s, voice, 0, offset)
+        const fx = effects(s)
+        if (fx.length) {
+          const pcm = mixSfx(new Float32Array(frames * 1600), offset, 48000, fx, s.fx!, track(s, voice))
+          const buf = ctx.createBuffer(1, pcm.length, 48000)
+          buf.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0)
+          const src = ctx.createBufferSource()
+          src.buffer = buf
+          src.connect(ctx.destination)
+          src.start(0)
+        }
         await sound.add(await ctx.startRendering())
         nextAudioFrame += frames
       }

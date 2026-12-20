@@ -97,6 +97,34 @@ export function StylePanel({
           {preferred === current ? 'Varsayılan stilin' : 'Yeni projelerde varsayılan yap'}
         </button>
       </div>
+      <div className="sfx">
+        <label className="consent">
+          <input
+            type="checkbox"
+            checked={!!p.sfx}
+            onChange={(e) => change({ ...p, sfx: e.target.checked ? 1 : undefined })}
+          />
+          Ses efektleri
+        </label>
+        {!!p.sfx && (
+          <label className="inline">
+            Düzey
+            <input
+              type="range"
+              aria-label="Ses efekti düzeyi"
+              min={0.1}
+              max={1}
+              step={0.1}
+              value={p.sfx}
+              onChange={(e) => change({ ...p, sfx: Number(e.target.value) })}
+            />
+          </label>
+        )}
+        <small>
+          Veri akışı, hata, düzelme, sayaç ve komutlar sesle duyulur. Anlatım sırasında efektler sesinin
+          en az 12 dB altında kalır.
+        </small>
+      </div>
       <div className="row">
         <label className="inline">
           Bu sahne

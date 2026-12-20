@@ -5,6 +5,7 @@ import { planSchema } from './plan.ts'
 import { markSchema } from './marks.ts'
 import { codeSchema } from './code.ts'
 import { diagramSchema } from './diagram.ts'
+import { sfxLevel } from './sfx.ts'
 import { themeIds, type ThemeId } from './theme.ts'
 
 // The stored shape of a project, shared by .akis backups and YAML files.
@@ -40,6 +41,8 @@ export const projectSchema = storySchema.extend({
     .max(25),
   plan: planSchema.optional(),
   theme: z.enum(themeIds as [ThemeId, ...ThemeId[]]).optional(),
+  // Event sound effects: true, or a level from 0 to 1.
+  sfx: z.union([z.boolean(), z.number().min(0).max(1)]).optional(),
 })
 export type ProjectData = z.infer<typeof projectSchema>
 // Build a project from checked data; media(i, kind) returns the recording of scene i.
@@ -51,6 +54,7 @@ export function assemble(
   result.cards = p.cards
   result.plan = p.plan
   result.theme = p.theme
+  if (sfxLevel(p.sfx)) result.sfx = sfxLevel(p.sfx)
   result.scenes.forEach((s, i) => {
     const { voice, trim, gain, part, marks, demo } = p.scenes[i]
     if (demo) {
