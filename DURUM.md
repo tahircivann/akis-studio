@@ -57,6 +57,7 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | Genel olay sözlüğü (odak, gönderim, durum, not, sayaç, adım, kamera, terim) | S33 | ✅ |
 | Sıralı liste ve transaction kutusu | S34 | ✅ |
 | Sahne başına kamera yönetmenliği | S26 | ✅ |
+| İzometrik görünüm: açık zemin, üç tonlu parçalar, zemin plakası | S55 | İzometrik ✅; mekanizma ve plan çizimi açık |
 | Terminal paneli ve uyarı notları | S36 | ✅ |
 | 9:16'da kod ve terminal sahnelerinde büyük diyagram | S43 | ✅ |
 
@@ -107,9 +108,10 @@ Tek bölümün tam örneği: [examples/bolum-01](examples/bolum-01) (tekrar dene
 | [S45](RESULTS.md#s45--sese-kilitlenen-hareketler) | Sese kilitlenen hareketler | Tamamlandı |
 | [S48](RESULTS.md#s48--otomatik-soğuk-açılış) | Soğuk açılış | Tamamlandı |
 | [S53](RESULTS.md#s53--okuma-süresi-denetimi) | Okuma süresi denetimi | Tamamlandı |
+| [S55](RESULTS.md#s55--izometrik-görünüm-13) | İzometrik görünüm | 1/3: izometrik bitti |
 | S24, S25, S27–S31, S35, S44, S46, S50–S52, S54–S57 | Sıradaki işler | Açık |
 
-Test durumu: `npm test` 157 birim testi geçiyor. Kare karşılaştırması, stüdyo, demo, Shorts, render, taslak ve ses için ayrı tarayıcı testleri var ([Kaynaktan geliştirme](README.md#kaynaktan-geliştirme)).
+Test durumu: `npm test` 158 birim testi geçiyor. Kare karşılaştırması, stüdyo, demo, Shorts, render, taslak ve ses için ayrı tarayıcı testleri var ([Kaynaktan geliştirme](README.md#kaynaktan-geliştirme)).
 
 ## Sırada ne var?
 
@@ -120,7 +122,7 @@ Test durumu: `npm test` 157 birim testi geçiyor. Kare karşılaştırması, st�
 | 3 | [S54 · Sabit ses seviyesi](https://github.com/tahircivann/akis-studio/issues/81) | Her bölüm YouTube'un -14 LUFS düzeyinde; bölümler arasında ses farkı kalmaz |
 | 4 | [S46 · Tek kayıtla bütün bölüm](https://github.com/tahircivann/akis-studio/issues/66) | Bütün bölümü tek seferde okuyup sahnelere otomatik bölmek |
 | 5 | [S52 · Hareket kalitesi ve derinlik](https://github.com/tahircivann/akis-studio/issues/75) | Yaylı geçişler, odak, parallax: daha az sunum, daha çok motion design |
-| 6 | [S55 · Nasıl çalışır görünümleri](https://github.com/tahircivann/akis-studio/issues/82) | Renk kodlu mekanizma, izometrik, plan çizimi: renk yapıyı anlatır |
+| 6 | [S55 · Nasıl çalışır görünümleri](https://github.com/tahircivann/akis-studio/issues/82) | İzometrik bitti; kalan renk kodlu mekanizma ve plan çizimi |
 | 7 | [S50 · Simülasyondan canlı grafik](https://github.com/tahircivann/akis-studio/issues/73) | Gecikme ve hata oranı diyagramla aynı saatte; doğruluğu simülasyondan |
 | 8 | [S56 · Sözcüğe kilitli hareketler](https://github.com/tahircivann/akis-studio/issues/83) | "Zaman aşımı" denildiği anda kırmızı yanar |
 | 9 | [S44 · Altyazı bölmede anlam birliği](https://github.com/tahircivann/akis-studio/issues/61) | Altyazı satırları anlam ortasından kırılmasın |

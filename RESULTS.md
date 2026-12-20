@@ -371,6 +371,17 @@ Bekleyenler: seslendirme, kanala yükleme ve bir hafta sonra YouTube Studio'dan 
 - **Videoda** (`tests/render.mjs`): 2 sn'lik sahnede 1. saniyede gelen not raporda "Sahne 1 · Süre · Not 1,0 sn'de 1,0 sn kalıyor, okumak 3,4 sn ister" olarak çıkıyor, render başarılı. Stüdyo ve taslak testleri geçti.
 - **Ölçülmedi:** 15 harf/sn ve 17 harf/sn eşiklerinin Türkçe teknik metinde izleyiciye uygunluğu. Eşikler yaygın altyazı kurallarından alındı, kanalda denenmedi.
 
+## S55 · İzometrik görünüm (1/3)
+
+- Yeni kanal stili `izometrik` (`src/theme.ts`) ve çizim modülü `src/iso.ts`. Lemo-Opuscar'ın izometrik infografik stilinden esinlenildi; metni ya da kodu kopyalanmadı, çizim kendi kodumuz.
+- İzdüşüm: x sağ-aşağı, y sol-aşağı, z yukarı, eksenler 30°. Her yüzün tonu tek renkten türetiliyor: üst %32 açık, sağ %24 koyu, kenar çizgisi %50 koyu. Neon renkler açık zeminde aynı tonun sakin karşılığına çevriliyor.
+- 13 parça türünün hepsi ayrı çiziliyor (sunucu rafı, üç katlı veritabanı silindiri, kuyruk bandı, ekranlı istemci ve terminal, insan, kilit, saat, dosya yığını, bulut…). Her parça kesik çizgili soluk bir plakanın üzerinde; bütün sistem kesit kenarı görünen tek bir zemin plakasında. 9:16'da plaka tam genişlikte, çünkü etiketler parçaların yanında.
+- Yerleşim, etiket kutuları, not yerleşimi, kamera ve okunurluk denetimi değişmedi; görünüm yalnızca çizimi değiştiriyor. Bütün yazı renkleri 4,5:1 kontrastı geçiyor (en düşük: sahne numarası 4,8:1).
+- Kare testi: 25 sahne türü × 2 format yeni görünümde referansa eklendi (toplam 150 kare). Gece mavisi ve yüksek kontrast karelerinin parmak izleri değişmedi. 16:9 ve 9:16 kare sayfaları elle incelendi; ilk denemede parçalar küçüktü (1,35 kat büyütüldü) ve 9:16'da etiketler plakanın dışına taşıyordu (plaka tam genişliğe çıkarıldı).
+- Örnek bölüm `theme: izometrik` ile 2, 4 ve 8. sahnelerde 16:9 ve 9:16 üretildi ve kareleri incelendi.
+- 1 yeni birim testi (toplam 158). Stüdyo ve e2e testleri geçti.
+- **Kalan (S55):** renk kodlu mekanizma ve plan çizimi görünümleri. **Ölçülmedi:** izleyicinin açık mı koyu mu görünümü daha anlaşılır bulduğu.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.
