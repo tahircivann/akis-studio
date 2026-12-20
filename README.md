@@ -208,6 +208,32 @@ npm run render -- examples/bolum-01/bolum.yaml --fit --format 9x16 --scene 1,4-6
 
 Seslendirme stüdyonun okuma ekranıyla kaydedilir; kayıt bitince altyazı sese hizalanır.
 
+## Kendi klon sesinle anlatım (Voicebox)
+
+Kayıt yapmadan, kendi sesinin bilgisayarındaki klonuyla seslendirme. [Voicebox](https://github.com/jamiepine/voicebox) açık kaynaklı, yerel çalışan bir ses stüdyosu. Metin ve ses bilgisayardan çıkmaz; yalnızca `127.0.0.1` üzerindeki Voicebox kullanılır.
+
+1. Voicebox'ı kur ve aç. 10–20 saniyelik net bir Türkçe kayıtla kendi ses profilini oluştur. Profilin dilini Türkçe (tr) yap ve Türkçe bilen bir motor seç (Chatterbox Multilingual). Ana motor Qwen3-TTS'in dil listesinde Türkçe görünmüyor.
+2. Bölümü seslendir:
+
+```bash
+npm run voice -- examples/bolum-01/bolum.yaml
+```
+
+3. Videoları üret (ya da 2. adımda `--render` ekle):
+
+```bash
+npm run render -- examples/bolum-01/bolum-sesli/bolum.yaml
+```
+
+- Her cümle ayrı okunur ve cümleler eşit duraklarla birleştirilir (`ses-NN.wav`). Cümlelerin sesteki yeri kesin bilindiği için altyazılar konuşmaya tam oturur. Hareketler, sayaçlar ve trafik de anlatıldıkları cümleyle birlikte kayar. Sahne süresi sese uyar.
+- Sonuç `<ad>-sesli/` klasörüne yazılır: yeni YAML ve kayıtlar. Özgün dosya değişmez.
+- Kendi sesinle kaydettiğin sahneler olduğu gibi kalır; yalnızca kaydı olmayan sahneler seslendirilir.
+- Okunan cümleler `~/.cache/akis/ses` altında önbelleğe alınır. Metni değiştirip özgün dosyada yeniden çalıştırınca yalnızca değişen cümleler yeniden okunur.
+- Birden çok profil varsa `--voice Ad`, başka bir motor için `--model chatterbox`, belirli sahneler için `--scene 4-6`, önbelleği atlamak için `--fresh`.
+- Voicebox kapalıysa, profil yoksa ya da profilin dili Türkçe değilse komut ne yapılacağını söyler.
+
+Dikkat: Chatterbox her çıktıya duyulmayan bir filigran ekler. OmniVoice motorunun lisansı ticari kullanıma kapalıdır; para kazanan bir kanalda kullanma. YouTube'a yüklerken gerçekçi yapay ses için "değiştirilmiş veya yapay içerik" bildirimi gerekebilir. Yalnızca kendi sesini klonla.
+
 ## Belgeden video
 
 Bir Markdown runbook ya da not, iki komutla videoya dönüşür. Model gerekmez; yerel bir Ollama modeli varsa anlatım daha doğal olur.

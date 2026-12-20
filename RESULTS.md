@@ -317,6 +317,17 @@ Bekleyenler: seslendirme, kanala yükleme ve bir hafta sonra YouTube Studio'dan 
 - Testler: 2 yeni birim testi (büyük ve karede kalan diyagram kutusu, şeridin altındaki ilk parça). 129 birim testi, 100 kare, tarayıcı uçtan uca, stüdyo, demo, Shorts, komut satırı ve taslak testleri geçti.
 - Görülen, küçük: 9:16'da "Örnekleme" etiketi sahne numarasına yakın duruyor.
 
+## S47 · Voicebox ile kendi klon sesinle anlatım (kod)
+
+- `npm run voice -- bolum.yaml`: kaydı olmayan her sahnenin konuşma metni cümle cümle yerel Voicebox'a gönderiliyor (`/v1/audio/speech`, OpenAI uyumlu). Gelen WAV'ların başındaki ve sonundaki sessizlik kırpılıyor, cümleler 0,3 sn giriş, 0,45 sn ara ve 0,7 sn çıkışla birleştiriliyor. Farklı örnekleme hızları ve çok kanallı ses tek kanala çevriliyor.
+- Altyazılar cümlelerin kesin konumundan üretiliyor. Olaylar ve trafik başlangıçları, planlanan cümle zamanlarından gerçek cümle başlangıçlarına parça parça doğrusal bir eşlemeyle kayıyor; sıra korunuyor, hiçbir olay sahne dışına düşmüyor. Sahne süresi sese uyuyor.
+- Çıktı: `<ad>-sesli/` klasöründe yeni YAML ve `ses-NN.wav` kayıtları; `npm run render` bunları doğrudan okuyor. Kendi sesinle kaydedilmiş sahneler olduğu gibi kalıyor.
+- Yalnızca 127.0.0.1'deki Voicebox. Cümleler ses profili, motor ve metinle önbelleğe alınıyor; ikinci çalıştırmada hiçbir istek gitmiyor.
+- Hata mesajları: Voicebox kapalı, profil yok, birden çok profil, olmayan profil, Türkçe olmayan profil dili, yerel olmayan adres.
+- Testler: 4 birim testi (zaman çizelgesi, WAV okuma/kırpma/birleştirme ve yeniden örnekleme, olayların kayması, ses seçimi ve istemci). Sahte bir Voicebox sunucusuyla uçtan uca test: örnek bölümün 53 cümlesi 53 istekle okundu. Her cümlenin ilk altyazısı konuşma başlangıcına en çok 0,05 sn yakın, olay sırası dokuz sahnenin hepsinde korundu, önbellekli ikinci çalıştırma sıfır istek gönderdi. Seslendirilmiş proje komut satırı denetiminden bulgusuz geçti. Bir sahnenin videosunda ses ve görüntü aynı uzunlukta (23 sn).
+- **Ölçülmedi:** gerçek Voicebox ve Türkçe ses kalitesi. Bu ortamda GPU ve model yok; sahte sunucu ton üretiyor. Türkçe kalite kanal sahibinin bilgisayarında denenecek ve buraya yazılacak.
+- Görülen: elle yerleştirilmiş olaylar, ilk planlandıkları cümlenin içindeki yerlerini koruyor. Bir olayı söylendiği sözcüğe ("yirmi yedi") bağlamak [S45](https://github.com/tahircivann/akis-studio/issues/65) kapsamında.
+
 ## Tekrarlama
 
 Derleme için [kurulum adımlarını](README.md) izle. Tarayıcı testleri için Chromium gerekir. Ton testi FFmpeg gerektirir. Bellek ölçümü Linux ve ps kullanır. Yerel model ölçümleri Ollama ve ilgili modelin yüklü olmasını gerektirir. Her ölçüm çağrısı on istek gönderir ve arayüzün günlük sayacından bağımsızdır.
