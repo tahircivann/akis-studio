@@ -64,6 +64,9 @@ export type Scene = Story['scenes'][number] & {
   look?: string
   // Sound effect level 0–1 from the project, passed with the scene like look (sfx.ts).
   fx?: number
+  // Where each sentence of the narration starts in the recording; animations are timed to these
+  // and move with them when the scene is recorded again (voice.ts lockToSpeech).
+  said?: number[]
   // Own diagram instead of the kind's preset (diagram.ts).
   diagram?: Diagram
 }
@@ -480,6 +483,8 @@ export function splitScene(scenes: Scene[], index: number, offset: number) {
     marks: clipMarks(scene.marks, left, tick(scene.seconds - left)),
     code: clipCode(scene.code, left, tick(scene.seconds - left)),
     trim: scene.voice ? Math.min(600, (scene.trim || 0) + left) : 0,
+    // Each half holds part of the text's speech: no longer one sentence list.
+    said: undefined,
     demo: scene.demo && {
       ...scene.demo,
       offset: Math.min(scene.demo.duration, scene.demo.offset + left),
@@ -490,6 +495,7 @@ export function splitScene(scenes: Scene[], index: number, offset: number) {
     {
       ...scene,
       seconds: left,
+      said: undefined,
       cues: clipCues(scene.cues, 0, left),
       marks: clipMarks(scene.marks, 0, left),
       code: clipCode(scene.code, 0, left),

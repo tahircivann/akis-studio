@@ -338,6 +338,73 @@ try {
       ' dB next to the voice peak',
   )
 
+  // Animations locked to the recording (S45). The draft planned the sentences at 0.3, 4 and
+  // 8.7 s; the speaker starts them at 0.8, 5.6 and 11.5 s. The fail event of the second sentence
+  // must sound with it, heard as the difference between renders with and without effects.
+  const g = join(dir, 'g')
+  mkdirSync(g)
+  const take = wav(15)
+  for (let i = 0; i < 48000 * 15; i++) {
+    const t = i / 48000
+    const on = (t >= 0.8 && t < 3.4) || (t >= 5.6 && t < 9.2) || (t >= 11.5 && t < 14.1)
+    take.writeInt16LE(on ? Math.round(Math.sin(i / 9) * 6000) : 0, 44 + i * 2)
+  }
+  writeFileSync(join(g, 'ses-01.wav'), take)
+  const locked = (on) =>
+    [
+      'name: Kilit',
+      'sfx: ' + on,
+      'scenes:',
+      '  - title: Tekrar',
+      '    kind: flow',
+      '    seconds: 12',
+      '    voice: ses-01.wav',
+      '    say: Servis yavaşlar ve istekler birikir. Herkes aynı anda tekrar dener ve yük katlanır. Rastgele bekleme bu dalgayı dağıtır.',
+      '    diagram:',
+      '      nodes:',
+      '        - { id: q, label: Kuyruk, item: queue, x: 450, y: 450 }',
+      '        - { id: w, label: İşçi, x: 1150, y: 450 }',
+      '      edges: [q -> w]',
+      '    events:',
+      '      - { t: 4, state: w, is: fail }',
+      '',
+    ].join('\n')
+  const heard = {}
+  for (const lock of [true, false])
+    for (const on of [true, false]) {
+      const name = (lock ? 'kilit' : 'serbest') + (on ? '-efekt' : '')
+      writeFileSync(join(g, name + '.yaml'), locked(on))
+      r = run(
+        join(g, name + '.yaml'),
+        '--format',
+        '16x9',
+        '--height',
+        '720',
+        '--fit',
+        ...(lock ? [] : ['--no-lock']),
+      )
+      assert.equal(r.code, 0, r.out)
+      if (lock) assert.match(r.out, /Hareketler kayda kilitlendi · 1 sahne/)
+      else assert.doesNotMatch(r.out, /kilitlendi/)
+      heard[name] = pcm(join(g, name + '-16x9.mp4'))
+    }
+  const effectAt = (a, b) => {
+    for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - (b[i] ?? 0)) > 0.01) return i / 48000
+    return null
+  }
+  const lockedAt = effectAt(heard['kilit-efekt'], heard.kilit)
+  const freeAt = effectAt(heard['serbest-efekt'], heard.serbest)
+  assert.ok(Math.abs(lockedAt - 5.6) <= 0.3, 'locked fail at ' + lockedAt)
+  assert.ok(Math.abs(freeAt - 4) <= 0.05, 'unlocked fail at ' + freeAt)
+  assert.ok(heard.kilit.length >= 48000 * 14.9, '--fit takes the recording length')
+  console.log(
+    'S45 lock: fail event at ' +
+      lockedAt.toFixed(2) +
+      ' s (sentence at 5.60 s), unlocked ' +
+      freeAt.toFixed(2) +
+      ' s',
+  )
+
   // Usage mistakes.
   assert.equal(run().code, 2)
   assert.equal(run(join(a, 'bolum.yaml'), '--format', 'kare').code, 2)

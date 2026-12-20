@@ -91,6 +91,7 @@ export function toYaml(p: Project): { text: string; media: Media } {
       gain: s.gain,
       demo,
       cues: s.cues?.length ? s.cues : undefined,
+      said: s.said?.length ? s.said : undefined,
       // Through the schemas, so keys come out in one order and a round trip is stable.
       code: s.code && codeSchema.parse(s.code),
       diagram: s.diagram && diagramSchema.parse(s.diagram),
@@ -136,6 +137,8 @@ export function toYaml(p: Project): { text: string; media: Media } {
   }
   scenes.forEach((s, i) => {
     for (const key of ['events', 'cues']) flow(['scenes', i, key])
+    const said = doc.getIn(['scenes', i, 'said'], true)
+    if (isSeq(said)) said.flow = true
     for (const key of ['nodes', 'edges', 'groups', 'portrait', 'traffic'])
       flow(['scenes', i, 'diagram', key])
   })
